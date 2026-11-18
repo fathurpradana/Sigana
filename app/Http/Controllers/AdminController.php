@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\DisasterCategoryScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use App\Support\DisasterCategoryScope;
 
 class AdminController extends Controller
 {
@@ -26,7 +27,9 @@ class AdminController extends Controller
         $disasters = $disastersQuery
             ->select('d.*', 'c.name as category_name')
             ->orderByRaw("CASE d.verification_status WHEN 'Menunggu' THEN 0 WHEN 'Ditolak' THEN 1 ELSE 2 END")
-            ->orderByDesc('d.created_at')->get();
+            ->orderByDesc('d.created_at')
+            ->simplePaginate(10, ['d.*', 'c.name as category_name'], 'disasters_page')
+            ->withQueryString();
         $tipsQuery = DB::table('mitigations as m')->leftJoin('disaster_categories as c', 'c.id', '=', 'm.category_id');
         $tipsQuery->where(function ($query) {
             $query->whereNull('m.category_id')
@@ -35,13 +38,35 @@ class AdminController extends Controller
                 });
         });
         $tips = $tipsQuery
-            ->select('m.*', 'c.name as category_name')->orderBy('m.phase')->orderByDesc('m.id')->get();
-        $contacts = DB::table('emergency_contacts')->orderBy('name')->get();
-        $information = DB::table('general_information')->orderByDesc('published_at')->orderByDesc('id')->get();
-        $users = DB::table('users')->select('id', 'name', 'email', 'role', 'created_at')->orderByDesc('id')->get();
-        $notifications = DB::table('notifications')->orderByDesc('created_at')->get();
+            ->select('m.*', 'c.name as category_name')->orderBy('m.phase')->orderByDesc('m.id')
+            ->simplePaginate(10, ['m.*', 'c.name as category_name'], 'tips_page')
+            ->withQueryString();
+        $contacts = DB::table('emergency_contacts')->orderBy('name')->simplePaginate(10, ['*'], 'contacts_page')->withQueryString();
+        $information = DB::table('general_information')->orderByDesc('published_at')->orderByDesc('id')->simplePaginate(10, ['*'], 'information_page')->withQueryString();
+        $users = DB::table('users')->select('id', 'name', 'email', 'role', 'created_at')->orderByDesc('id')->simplePaginate(10, ['id', 'name', 'email', 'role', 'created_at'], 'users_page')->withQueryString();
+        $notifications = DB::table('notifications')->orderByDesc('created_at')->simplePaginate(10, ['*'], 'notifications_page')->withQueryString();
+        $hasEvacuationPoints = Schema::hasTable('evacuation_points')
+            && Schema::hasColumn('evacuation_points', 'disaster_id');
+        $evacuationPoints = $hasEvacuationPoints
+            ? DB::table('evacuation_points as ep')
+                ->leftJoin('disasters as d', 'd.id', '=', 'ep.disaster_id')
+                ->leftJoin('disaster_categories as c', 'c.id', '=', 'd.category_id')
+                ->orderBy('ep.name')
+                ->simplePaginate(10, ['ep.*', 'd.title as disaster_title', 'd.location as disaster_location', 'c.name as disaster_category'], 'evacuation_page')
+                ->withQueryString()
+            : collect();
 
-        return view('admin.manage', compact('stats', 'categories', 'disasters', 'tips', 'contacts', 'information', 'users', 'notifications'));
+        $evacuationDisastersQuery = DB::table('disasters as d')
+            ->join('disaster_categories as c', 'c.id', '=', 'd.category_id')
+            ->where('d.verification_status', 'Disetujui')
+            ->whereNotNull('d.latitude')
+            ->whereNotNull('d.longitude');
+        DisasterCategoryScope::apply($evacuationDisastersQuery, 'c.name');
+        $evacuationDisasters = $evacuationDisastersQuery
+            ->orderByDesc('d.occurred_at')
+            ->get(['d.id', 'd.title', 'd.location', 'c.name as category']);
+
+        return view('admin.manage', compact('stats', 'categories', 'disasters', 'tips', 'contacts', 'information', 'users', 'notifications', 'evacuationPoints', 'hasEvacuationPoints', 'evacuationDisasters'));
     }
 
     public function storeDisaster(Request $request)
@@ -52,6 +77,7 @@ class AdminController extends Controller
         $data['created_at'] = $data['updated_at'] = now();
         $data['approved_at'] = now();
         DB::table('disasters')->insert($data);
+
         return $this->back('Berita bencana berhasil ditambahkan.', 'bencana-admin');
     }
 
@@ -63,11 +89,14 @@ class AdminController extends Controller
         $data['updated_at'] = now();
         if ($request->hasFile('photo')) {
             $old = DB::table('disasters')->where('id', $id)->value('photo');
-            if ($old) Storage::disk('public')->delete($old);
+            if ($old) {
+                Storage::disk('public')->delete($old);
+            }
             $data['photo'] = $request->file('photo')->store('disasters', 'public');
         }
         abort_unless(DB::table('disasters')->where('id', $id)->exists(), 404);
         DB::table('disasters')->where('id', $id)->update($data);
+
         return $this->back('Berita bencana berhasil diperbarui.', 'bencana-admin');
     }
 
@@ -77,7 +106,10 @@ class AdminController extends Controller
         $photo = DB::table('disasters')->where('id', $id)->value('photo');
         abort_unless(DB::table('disasters')->where('id', $id)->exists(), 404);
         DB::table('disasters')->where('id', $id)->delete();
-        if ($photo) Storage::disk('public')->delete($photo);
+        if ($photo) {
+            Storage::disk('public')->delete($photo);
+        }
+
         return $this->back('Berita bencana berhasil dihapus.', 'bencana-admin');
     }
 
@@ -115,7 +147,9 @@ class AdminController extends Controller
         $disaster = DB::table('disasters as d')
             ->join('disaster_categories as c', 'c.id', '=', 'd.category_id')
             ->where('d.id', $id)
-            ->where(function ($query) { DisasterCategoryScope::apply($query, 'c.name'); })
+            ->where(function ($query) {
+                DisasterCategoryScope::apply($query, 'c.name');
+            })
             ->select('d.id', 'd.title', 'd.location', 'd.verification_status', 'd.approved_at', 'c.name as category')
             ->first();
         abort_unless($disaster, 404);
@@ -141,7 +175,7 @@ class AdminController extends Controller
             DB::table('notifications')->insert([
                 'user_id' => null,
                 'title' => 'Laporan bencana diverifikasi',
-                'message' => $disaster->category . ' dilaporkan di ' . $disaster->location . '.',
+                'message' => $disaster->category.' dilaporkan di '.$disaster->location.'.',
                 'type' => 'Laporan',
                 'is_read' => false,
                 'created_at' => now(),
@@ -162,6 +196,7 @@ class AdminController extends Controller
         $this->ensureFocusedCategoryName($data['name']);
         $data['created_at'] = $data['updated_at'] = now();
         DB::table('disaster_categories')->insert($data);
+
         return $this->back('Kategori berhasil ditambahkan.', 'kategori-admin');
     }
 
@@ -172,6 +207,7 @@ class AdminController extends Controller
         $this->ensureFocusedCategoryName($data['name']);
         $data['updated_at'] = now();
         DB::table('disaster_categories')->where('id', $id)->update($data);
+
         return $this->back('Kategori berhasil diperbarui.', 'kategori-admin');
     }
 
@@ -182,6 +218,7 @@ class AdminController extends Controller
             return $this->back('Kategori masih dipakai oleh berita atau tips, jadi tidak dapat dihapus.', 'kategori-admin');
         }
         DB::table('disaster_categories')->where('id', $id)->delete();
+
         return $this->back('Kategori berhasil dihapus.', 'kategori-admin');
     }
 
@@ -190,6 +227,7 @@ class AdminController extends Controller
         $data = $this->validateTip($request);
         $data['created_at'] = $data['updated_at'] = now();
         DB::table('mitigations')->insert($data);
+
         return $this->back('Tips keselamatan berhasil ditambahkan.', 'tips-admin');
     }
 
@@ -199,6 +237,7 @@ class AdminController extends Controller
         abort_unless($this->focusedTipExists($id), 404);
         $data['updated_at'] = now();
         DB::table('mitigations')->where('id', $id)->update($data);
+
         return $this->back('Tips keselamatan berhasil diperbarui.', 'tips-admin');
     }
 
@@ -227,6 +266,7 @@ class AdminController extends Controller
     {
         $query = DB::table('disasters as d')->join('disaster_categories as c', 'c.id', '=', 'd.category_id')->where('d.id', $id);
         DisasterCategoryScope::apply($query, 'c.name');
+
         return $query->exists();
     }
 
@@ -256,6 +296,7 @@ class AdminController extends Controller
     {
         abort_unless($this->focusedTipExists($id), 404);
         DB::table('mitigations')->where('id', $id)->delete();
+
         return $this->back('Tips keselamatan berhasil dihapus.', 'tips-admin');
     }
 
@@ -264,6 +305,7 @@ class AdminController extends Controller
         $data = $this->validateContact($request);
         $data['created_at'] = $data['updated_at'] = now();
         DB::table('emergency_contacts')->insert($data);
+
         return $this->back('Nomor darurat berhasil ditambahkan.', 'kontak-admin');
     }
 
@@ -273,6 +315,7 @@ class AdminController extends Controller
         abort_unless(DB::table('emergency_contacts')->where('id', $id)->exists(), 404);
         $data['updated_at'] = now();
         DB::table('emergency_contacts')->where('id', $id)->update($data);
+
         return $this->back('Nomor darurat berhasil diperbarui.', 'kontak-admin');
     }
 
@@ -290,6 +333,7 @@ class AdminController extends Controller
     public function destroyContact(int $id)
     {
         DB::table('emergency_contacts')->where('id', $id)->delete();
+
         return $this->back('Nomor darurat berhasil dihapus.', 'kontak-admin');
     }
 
@@ -298,6 +342,7 @@ class AdminController extends Controller
         $data = $this->validateInformation($request);
         $data['created_at'] = $data['updated_at'] = now();
         DB::table('general_information')->insert($data);
+
         return $this->back('Informasi umum berhasil ditambahkan.', 'informasi-admin');
     }
 
@@ -307,6 +352,7 @@ class AdminController extends Controller
         abort_unless(DB::table('general_information')->where('id', $id)->exists(), 404);
         $data['updated_at'] = now();
         DB::table('general_information')->where('id', $id)->update($data);
+
         return $this->back('Informasi umum berhasil diperbarui.', 'informasi-admin');
     }
 
@@ -318,13 +364,17 @@ class AdminController extends Controller
             'image' => ['nullable', 'string', 'max:255'],
             'published_at' => ['nullable', 'date'],
         ]);
-        if (!empty($data['published_at'])) $data['published_at'] = Carbon::parse($data['published_at'], 'Asia/Jakarta')->utc();
+        if (! empty($data['published_at'])) {
+            $data['published_at'] = Carbon::parse($data['published_at'], 'Asia/Jakarta')->utc();
+        }
+
         return $data;
     }
 
     public function destroyInformation(int $id)
     {
         DB::table('general_information')->where('id', $id)->delete();
+
         return $this->back('Informasi umum berhasil dihapus.', 'informasi-admin');
     }
 
@@ -334,6 +384,7 @@ class AdminController extends Controller
         $data = $request->validate(['role' => ['required', Rule::in(['user', 'admin'])]]);
         abort_unless(DB::table('users')->where('id', $id)->exists(), 404);
         DB::table('users')->where('id', $id)->update(['role' => $data['role'], 'update_at' => now()]);
+
         return $this->back('Role pengguna berhasil diperbarui.', 'pengguna-admin');
     }
 
@@ -345,6 +396,7 @@ class AdminController extends Controller
         abort_if($target->role === 'admin', 422, 'Akun admin tidak dapat dihapus dari panel ini.');
 
         DB::table('users')->where('id', $id)->delete();
+
         return $this->back('Akun pengguna berhasil dihapus.', 'pengguna-admin');
     }
 
@@ -355,17 +407,89 @@ class AdminController extends Controller
         $data['is_read'] = false;
         $data['created_at'] = $data['updated_at'] = now();
         DB::table('notifications')->insert($data);
+
         return $this->back('Pengumuman dikirim ke notifikasi seluruh pengguna.', 'pengumuman-admin');
     }
 
     public function destroyNotification(int $id)
     {
         DB::table('notifications')->where('id', $id)->delete();
+
         return $this->back('Notifikasi berhasil dihapus.', 'pengumuman-admin');
+    }
+
+    public function storeEvacuationPoint(Request $request)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:180'],
+            'address' => ['required', 'string', 'max:255'],
+            'disaster_id' => ['required', 'integer'],
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'capacity' => ['nullable', 'integer', 'min:1', 'max:2000000'],
+            'source' => ['required', 'string', 'max:255'],
+            'verified_at' => ['required', 'date', 'before_or_equal:today'],
+        ]);
+
+        $disasterQuery = DB::table('disasters as d')
+            ->join('disaster_categories as c', 'c.id', '=', 'd.category_id')
+            ->where('d.id', $data['disaster_id'])
+            ->where('d.verification_status', 'Disetujui')
+            ->whereNotNull('d.latitude')
+            ->whereNotNull('d.longitude');
+        DisasterCategoryScope::apply($disasterQuery, 'c.name');
+        $disaster = $disasterQuery->first(['d.id', 'c.name as category']);
+        if (! $disaster) {
+            return back()->withErrors(['disaster_id' => 'Pilih kejadian banjir/gempa terverifikasi yang memiliki koordinat.'])->withInput();
+        }
+
+        $data['hazard_type'] = str_contains(strtolower($disaster->category), 'gempa') ? 'gempa' : 'banjir';
+        $data['is_active'] = true;
+        $data['created_at'] = $data['updated_at'] = now();
+        DB::table('evacuation_points')->insert($data);
+
+        return $this->back('Titik evakuasi ditambahkan dan aktif untuk rekomendasi rute.', 'evakuasi-admin');
+    }
+
+    public function updateEvacuationPoint(Request $request, int $id)
+    {
+        abort_unless(DB::table('evacuation_points')->where('id', $id)->exists(), 404);
+
+        $data = $request->validate([
+            'disaster_id' => ['required', 'integer'],
+        ]);
+
+        $disasterQuery = DB::table('disasters as d')
+            ->join('disaster_categories as c', 'c.id', '=', 'd.category_id')
+            ->where('d.id', $data['disaster_id'])
+            ->where('d.verification_status', 'Disetujui')
+            ->whereNotNull('d.latitude')
+            ->whereNotNull('d.longitude');
+        DisasterCategoryScope::apply($disasterQuery, 'c.name');
+        $disaster = $disasterQuery->first(['d.id', 'c.name as category']);
+
+        if (! $disaster) {
+            return back()->withErrors(['disaster_id' => 'Pilih kejadian banjir/gempa terverifikasi yang memiliki koordinat.'])->withInput();
+        }
+
+        DB::table('evacuation_points')->where('id', $id)->update([
+            'disaster_id' => $disaster->id,
+            'hazard_type' => str_contains(strtolower($disaster->category), 'gempa') ? 'gempa' : 'banjir',
+            'updated_at' => now(),
+        ]);
+
+        return $this->back('Titik evakuasi berhasil dikaitkan dengan kejadian yang dipilih.', 'evakuasi-admin');
+    }
+
+    public function destroyEvacuationPoint(int $id)
+    {
+        DB::table('evacuation_points')->where('id', $id)->delete();
+
+        return $this->back('Titik evakuasi dihapus dari rekomendasi.', 'evakuasi-admin');
     }
 
     private function back(string $message, string $anchor)
     {
-        return redirect()->to(route('admin.manage') . '#' . $anchor, 303)->with('status', $message);
+        return redirect()->to(route('admin.manage').'#'.$anchor, 303)->with('status', $message);
     }
 }

@@ -396,50 +396,13 @@
             .info-grid { grid-template-columns: 1fr; }
         }
     </style>
-    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=7">
+    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=10">
     <script src="{{ asset('js/sigana-theme.js') }}?v=4" defer></script>
 </head>
 
 <body>
 <div class="app">
-    <aside class="sidebar">
-        <div class="brand">
-            <div class="brand-icon" aria-hidden="true"><img src="{{ asset('images/sigana-mark.svg') }}" alt="" style="width:25px;height:25px"></div>
-            <div>
-                <h2 class="brand-name">SIGANA</h2>
-                <p class="brand-caption">Monitoring Bencana Alam</p>
-            </div>
-        </div>
-
-        <nav class="nav" aria-label="Menu utama">
-            <a href="{{ auth()->check() ? route('dashboard') : route('guest.home') }}">
-                <span>⌂</span> Dashboard
-            </a>
-            <a class="{{ request()->routeIs('peta.*') ? 'active' : '' }}" href="{{ route('peta.index') }}"><span>◎</span> Peta</a>
-            <a href="{{ route('bencana.index') }}"><span>⚠</span> Bencana</a>
-            <a href="{{ route('tips.index') }}"><span>♡</span> Tips &amp; darurat</a>
-            <a href="{{ route('bantuan.index') }}"><span>◌</span> Bantuan</a>
-            <a class="{{ request()->routeIs('bantuan.report.form') ? 'active' : '' }}" href="{{ route('bantuan.report.form') }}"><span>＋</span> Lapor Bencana</a>
-            <a class="{{ request()->routeIs('damage-scan.*') ? 'active' : '' }}" href="{{ route('damage-scan.index') }}"><span>⌕</span> Scan Kerusakan</a>
-            <a class="active" href="{{ route('profil.index') }}"><span>♙</span> Profil</a>
-        </nav>
-
-        <div class="sidebar-bottom">
-            <div class="emergency-card">
-                <span>Keadaan darurat?</span>
-                <strong>112</strong>
-            </div>
-
-            @if (auth()->check())
-                <form class="logout-form" method="POST" action="{{ route('logout') }}">
-                    @csrf
-                    <button class="logout-button" type="submit">Keluar dari akun</button>
-                </form>
-            @else
-                <a class="logout-button" href="{{ route('login') }}">Masuk ke akun</a>
-            @endif
-        </div>
-    </aside>
+    @include('partials.sidebar')
 
     <main class="main">
         <section class="page">

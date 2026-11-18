@@ -1,7 +1,7 @@
 <aside class="sidebar" aria-label="Navigasi SIGANA">
     <div class="brand">
         <div class="brand-icon" aria-hidden="true">
-            <img src="{{ asset('images/sigana-mark.svg') }}" alt="" width="25" height="25">
+            <img src="{{ asset('images/sigana-logo.jpg') }}" alt="" width="36" height="36">
         </div>
         <div>
             <h2 class="brand-name">SIGANA</h2>
@@ -17,6 +17,9 @@
         <a class="{{ request()->routeIs('bantuan.index') ? 'active' : '' }}" href="{{ route('bantuan.index') }}"><span aria-hidden="true">◌</span> Bantuan</a>
         <a class="{{ request()->routeIs('bantuan.report*') ? 'active' : '' }}" href="{{ route('bantuan.report.form') }}"><span aria-hidden="true">＋</span> Lapor Bencana</a>
         <a class="{{ request()->routeIs('damage-scan.*') ? 'active' : '' }}" href="{{ route('damage-scan.index') }}"><span aria-hidden="true">⌕</span> Scan Kerusakan</a>
+        @auth
+            <a class="{{ request()->routeIs('family-safe-check.*') ? 'active' : '' }}" href="{{ route('family-safe-check.index') }}"><span aria-hidden="true">♡</span> Kabar Keluarga</a>
+        @endauth
         <a class="{{ request()->routeIs('profil.*') ? 'active' : '' }}" href="{{ route('profil.index') }}"><span aria-hidden="true">♙</span> Profil</a>
     </nav>
 

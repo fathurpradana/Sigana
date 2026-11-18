@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\DisasterCategoryScope;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use App\Support\DisasterCategoryScope;
+use Illuminate\View\View;
 
 class DisasterController extends Controller
 {
@@ -29,7 +30,7 @@ class DisasterController extends Controller
         ]);
 
         $imageBytes = file_get_contents($validated['photo']->getRealPath());
-        $previewData = 'data:' . $validated['photo']->getMimeType() . ';base64,' . base64_encode($imageBytes);
+        $previewData = 'data:'.$validated['photo']->getMimeType().';base64,'.base64_encode($imageBytes);
         if (! config('services.gemini.key')) {
             return view('bencana.scan', [
                 'previewData' => $previewData,
@@ -43,9 +44,9 @@ class DisasterController extends Controller
 Periksa foto untuk membantu pengguna mengenali tanda kerusakan bangunan yang terlihat setelah banjir atau gempa. Ini hanya pengamatan visual awal, bukan inspeksi teknik dan bukan penilaian keamanan struktur. Jangan pernah menyatakan bangunan aman untuk dihuni. Jika foto bukan bangunan, terlalu buram, atau tanda tidak dapat dipastikan, nyatakan tidak dapat dinilai dan minta foto yang lebih jelas atau pemeriksaan petugas.
 Balas hanya JSON valid dengan bentuk tepat: {"is_building_photo":true,"severity":"Ringan|Sedang|Berat|Tidak dapat dinilai","summary":"maksimal 2 kalimat","signs":["tanda yang benar-benar terlihat"],"actions":["langkah aman yang disarankan"]}. Jangan mengarang kerusakan yang tidak terlihat. Maksimal 4 tanda dan 4 langkah. Untuk tanda bahaya seperti bangunan miring, retakan besar, bagian runtuh, atau kabel terbuka, sarankan menjauh dan menghubungi petugas/112.
 PROMPT;
-        $prompt = "Konteks bencana yang dipilih pengguna: {$validated['hazard_type']}. Sesuaikan tanda visual dan saran keselamatan hanya jika relevan dengan konteks ini.\n" . $prompt;
+        $prompt = "Konteks bencana yang dipilih pengguna: {$validated['hazard_type']}. Sesuaikan tanda visual dan saran keselamatan hanya jika relevan dengan konteks ini.\n".$prompt;
 
-        $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent';
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
         $payload = [
             'contents' => [[
                 'parts' => [
@@ -80,6 +81,7 @@ PROMPT;
                     }
 
                     usleep(500_000 * (2 ** ($attempt - 1)));
+
                     continue;
                 }
 
@@ -138,6 +140,7 @@ PROMPT;
             ]);
         } catch (ConnectionException $exception) {
             Log::warning('SIGANA damage scan could not connect to the AI provider.');
+
             return view('bencana.scan', [
                 'previewData' => $previewData,
                 'hazardType' => $validated['hazard_type'],
@@ -148,7 +151,9 @@ PROMPT;
 
     private function cleanScanList(mixed $items): array
     {
-        if (! is_array($items)) return [];
+        if (! is_array($items)) {
+            return [];
+        }
 
         return collect($items)
             ->filter(fn ($item) => is_string($item) && trim($item) !== '')
@@ -158,9 +163,16 @@ PROMPT;
             ->all();
     }
 
-    public function index(Request $request)
+    public function index(Request $request): View
     {
+        $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'category' => ['nullable', 'integer'],
+        ]);
+
         $categories = DisasterCategoryScope::query()->orderBy('name')->get();
+        $searchTerm = trim((string) $request->query('q', ''));
+        $selectedCategoryId = $request->integer('category') ?: null;
 
         $disasterQuery = DB::table('disasters as d')
             ->join('disaster_categories as c', 'c.id', '=', 'd.category_id');
@@ -169,17 +181,18 @@ PROMPT;
         $disasters = $disasterQuery
             ->where('d.verification_status', 'Disetujui')
             ->select('d.id', 'd.title', 'd.location', 'd.occurred_at', 'd.created_at', 'd.status', 'd.description', 'd.photo', 'c.name as category')
-            ->when($request->filled('q'), function ($query) use ($request) {
-                $term = '%' . trim($request->input('q')) . '%';
+            ->when($searchTerm !== '', function ($query) use ($searchTerm) {
+                $term = '%'.$searchTerm.'%';
                 $query->where(function ($subquery) use ($term) {
                     $subquery->where('d.title', 'like', $term)->orWhere('d.location', 'like', $term);
                 });
             })
-            ->when($request->filled('category'), fn ($query) => $query->where('c.id', $request->integer('category')))
+            ->when($selectedCategoryId, fn ($query) => $query->where('c.id', $selectedCategoryId))
             ->orderByRaw('COALESCE(d.created_at, d.occurred_at) DESC')
-            ->get();
+            ->simplePaginate(12)
+            ->withQueryString();
 
-        return view('bencana.index', compact('categories', 'disasters'));
+        return view('bencana.index', compact('categories', 'disasters', 'searchTerm', 'selectedCategoryId'));
     }
 
     public function show(int $id)

@@ -179,6 +179,13 @@
             background: var(--teal);
             color: white;
         }
+        .filters a { display: inline-flex; align-items: center; text-decoration: none; }
+        .search-form { display: flex; align-items: center; gap: 8px; width: min(420px, 48%); }
+        .search-form .search { flex: 1; width: auto; }
+        .search-submit { min-height: 42px; padding: 0 15px; border: 0; border-radius: 22px; background: var(--teal); color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .listing-pagination { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+        .listing-pagination a,.listing-pagination span { display: inline-flex; min-height: 38px; align-items: center; padding: 0 13px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--text); font-size: 12px; text-decoration: none; }
+        .listing-pagination span { border-color: transparent; background: transparent; color: var(--muted); }
 
         .cards {
             display: grid;
@@ -328,11 +335,15 @@
             }
 
             .search { width: 100%; }
+            .search-form { width: 100%; }
 
             .cards { grid-template-columns: 1fr; }
+            .listing-pagination { gap: 6px; }
+            .listing-pagination a,.listing-pagination span { padding: 0 9px; font-size: 11px; }
 
             .scene { height: 200px; }
         }
+        html[data-theme="dark"] .listing-pagination a { border-color: var(--sigana-line); background: var(--sigana-surface); color: var(--sigana-text); }
         .card {
     display: block;
     color: inherit;
@@ -437,78 +448,35 @@
     cursor: pointer;
 }
     </style>
-    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=7">
+    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=10">
     <script src="{{ asset('js/sigana-theme.js') }}?v=4" defer></script>
 </head>
 
 <body>
 <div class="app">
-    <aside class="sidebar">
-        <div class="brand">
-            <div class="brand-icon"><img src="{{ asset('images/sigana-mark.svg') }}" alt="" style="width:25px;height:25px"></div>
-            <div>
-                <h2 class="brand-name">SIGANA</h2>
-                <p class="brand-caption">Monitoring Bencana Alam</p>
-            </div>
-        </div>
-
-        <nav class="nav" aria-label="Menu utama">
-            <a href="{{ auth()->check() ? route('dashboard') : route('guest.home') }}">
-                <span>⌂</span> Dashboard
-            </a>
-            <a class="{{ request()->routeIs('peta.*') ? 'active' : '' }}" href="{{ route('peta.index') }}"><span>◎</span> Peta</a>
-            <a class="active" href="{{ route('bencana.index') }}">
-                <span>⚠</span> Bencana
-            </a>
-            <a href="{{ route('tips.index') }}">
-                <span>♡</span> Tips &amp; darurat
-            </a>
-            <a href="{{ route('bantuan.index') }}">
-                <span>◌</span> Bantuan
-            </a>
-            <a class="{{ request()->routeIs('bantuan.report.form') ? 'active' : '' }}" href="{{ route('bantuan.report.form') }}">
-                <span>＋</span> Lapor Bencana
-            </a>
-            <a class="{{ request()->routeIs('damage-scan.*') ? 'active' : '' }}" href="{{ route('damage-scan.index') }}"><span>⌕</span> Scan Kerusakan</a>
-            <a href="{{ route('profil.index') }}">
-    <span>♙</span> Profil
-</a>
-        </nav>
-
-        <div class="sidebar-bottom">
-    <div class="emergency-card">
-        <span>Keadaan darurat?</span>
-        <strong>112</strong>
-    </div>
-
-    @if (auth()->check())
-        <form class="logout-form" method="POST" action="{{ route('logout') }}">
-            @csrf
-            <button class="logout-button" type="submit">Keluar dari akun</button>
-        </form>
-    @else
-        <a class="logout-button" href="{{ route('login') }}">Masuk ke akun</a>
-    @endif
-</div>
-    </aside>
+    @include('partials.sidebar')
 
     <main class="main">
         <header class="header">
             <h1>Informasi bencana</h1>
 
-            <label class="search">
-                <span aria-hidden="true">⌕</span>
-                <input id="searchInput" type="search"
-                       placeholder="Cari kejadian atau wilayah" value="{{ request('q') }}">
-            </label>
+            <form class="search-form" method="GET" action="{{ route('bencana.index') }}">
+                @if($selectedCategoryId)<input type="hidden" name="category" value="{{ $selectedCategoryId }}">@endif
+                <label class="search">
+                    <span aria-hidden="true">⌕</span>
+                    <input id="searchInput" name="q" type="search" maxlength="100"
+                           placeholder="Cari kejadian atau wilayah" value="{{ $searchTerm }}">
+                </label>
+                <button class="search-submit" type="submit">Cari</button>
+            </form>
         </header>
 
         <nav class="filters" aria-label="Filter kategori bencana">
-            <button class="filter-button active" type="button" data-filter="semua">Semua</button>
+            <a class="filter-button {{ !$selectedCategoryId ? 'active' : '' }}" href="{{ route('bencana.index', ['q' => $searchTerm ?: null]) }}">Semua</a>
             @foreach ($categories as $category)
-                <button class="filter-button" type="button" data-filter="{{ \Illuminate\Support\Str::lower($category->name) }}">
+                <a class="filter-button {{ (int)$selectedCategoryId === (int)$category->id ? 'active' : '' }}" href="{{ route('bencana.index', ['q' => $searchTerm ?: null, 'category' => $category->id]) }}">
                     {{ $category->name }}
-                </button>
+                </a>
             @endforeach
         </nav>
 
@@ -543,60 +511,32 @@
                 </a>
             @empty
                 <div class="empty-state" id="emptyState" style="display:block">
-                    Belum ada data kejadian bencana. Informasi akan tampil di sini setelah data ditambahkan.
+                    @if($searchTerm || $selectedCategoryId)
+                        Tidak ada laporan yang cocok dengan pencarian ini. Coba ubah kata kunci atau filter.
+                    @else
+                        Belum ada data kejadian bencana. Informasi akan tampil di sini setelah data ditambahkan.
+                    @endif
                 </div>
             @endforelse
 
-            @if ($disasters->isNotEmpty())
-                <div class="empty-state" id="emptyState">
-                    Tidak ada informasi bencana yang cocok dengan pencarian.
-                </div>
+            @if($disasters->hasPages())
+                <nav class="listing-pagination" aria-label="Halaman informasi bencana">
+                    @if($disasters->previousPageUrl())
+                        <a href="{{ $disasters->previousPageUrl() }}#disasterCards">← Sebelumnya</a>
+                    @else
+                        <span></span>
+                    @endif
+                    <span>Halaman {{ $disasters->currentPage() }}</span>
+                    @if($disasters->nextPageUrl())
+                        <a href="{{ $disasters->nextPageUrl() }}#disasterCards">Berikutnya →</a>
+                    @else
+                        <span></span>
+                    @endif
+                </nav>
             @endif
         </section>
     </main>
 </div>
 
-<script>
-    const filterButtons = document.querySelectorAll('.filter-button');
-    const cards = document.querySelectorAll('.card');
-    const searchInput = document.getElementById('searchInput');
-    const emptyState = document.getElementById('emptyState');
-
-    let activeFilter = 'semua';
-
-    function filterCards() {
-        const searchText = searchInput.value.trim().toLowerCase();
-        let visibleCount = 0;
-
-        cards.forEach(function (card) {
-            const category = card.dataset.category;
-            const searchableText = (
-                card.dataset.search + ' ' + card.textContent
-            ).toLowerCase();
-
-            const matchesCategory =
-                activeFilter === 'semua' || category === activeFilter;
-            const matchesSearch = searchableText.includes(searchText);
-            const visible = matchesCategory && matchesSearch;
-
-            card.style.display = visible ? '' : 'none';
-
-            if (visible) visibleCount++;
-        });
-
-        emptyState.style.display = visibleCount === 0 ? 'block' : 'none';
-    }
-
-    filterButtons.forEach(function (button) {
-        button.addEventListener('click', function () {
-            filterButtons.forEach(item => item.classList.remove('active'));
-            button.classList.add('active');
-            activeFilter = button.dataset.filter;
-            filterCards();
-        });
-    });
-
-    searchInput.addEventListener('input', filterCards);
-</script>
 </body>
 </html>

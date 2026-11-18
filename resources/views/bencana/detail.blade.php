@@ -214,7 +214,7 @@
 
         .emergency-button {
             display: block;
-            margin-top: 16px;
+            margin-top: 0;
             padding: 12px;
             border: 1px solid #e45a46;
             border-radius: 24px;
@@ -223,6 +223,12 @@
             text-align: center;
             text-decoration: none;
         }
+
+        .detail-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+        .evacuation-button { display: flex; align-items: center; justify-content: center; padding: 12px; border: 1px solid var(--teal); border-radius: 24px; background: var(--teal); color: #fff; font-size: 12px; font-weight: 700; text-align: center; text-decoration: none; }
+        .evacuation-note { margin: 8px 2px 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+        @media (max-width: 480px) { .detail-actions { grid-template-columns: 1fr; } }
 
         .back-link {
             display: inline-block;
@@ -333,61 +339,13 @@
     cursor: pointer;
 }
     </style>
-    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=7">
+    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=10">
     <script src="{{ asset('js/sigana-theme.js') }}?v=4" defer></script>
 </head>
 
 <body>
 <div class="app">
-    <aside class="sidebar">
-        <div class="brand">
-            <div class="brand-icon"><img src="{{ asset('images/sigana-mark.svg') }}" alt="" style="width:25px;height:25px"></div>
-            <div>
-                <h2 class="brand-name">SIGANA</h2>
-                <p class="brand-caption">Monitoring Bencana Alam</p>
-            </div>
-        </div>
-
-        <nav class="nav" aria-label="Menu utama">
-            <a href="{{ auth()->check() ? route('dashboard') : route('guest.home') }}">
-                <span>⌂</span> Dashboard
-            </a>
-            <a class="{{ request()->routeIs('peta.*') ? 'active' : '' }}" href="{{ route('peta.index') }}"><span>◎</span> Peta</a>
-            <a class="active" href="{{ route('bencana.index') }}">
-                <span>⚠</span> Bencana
-            </a>
-            <a href="{{ route('tips.index') }}">
-                <span>♡</span> Tips &amp; darurat
-            </a>
-            <a href="{{ route('bantuan.index') }}">
-                <span>◌</span> Bantuan
-            </a>
-            <a class="{{ request()->routeIs('bantuan.report.form') ? 'active' : '' }}" href="{{ route('bantuan.report.form') }}">
-                <span>＋</span> Lapor Bencana
-            </a>
-            <a class="{{ request()->routeIs('damage-scan.*') ? 'active' : '' }}" href="{{ route('damage-scan.index') }}"><span>⌕</span> Scan Kerusakan</a>
-            <a href="{{ route('profil.index') }}">
-    <span>♙</span> Profil
-</a>
-        </nav>
-
-       <div class="sidebar-bottom">
-    <div class="emergency-card">
-        <span>Keadaan darurat?</span>
-        <strong>112</strong>
-    </div>
-
-    @if (auth()->check())
-        <form class="logout-form" method="POST" action="{{ route('logout') }}">
-            @csrf
-            <button class="logout-button" type="submit">Keluar dari akun</button>
-        </form>
-    @else
-        <a class="logout-button" href="{{ route('login') }}">Masuk ke akun</a>
-    @endif
-</div>
-        
-    </aside>
+    @include('partials.sidebar')
 
     <main class="main">
         <a class="back-link" href="{{ route('bencana.index') }}">← Kembali ke informasi bencana</a>
@@ -435,9 +393,15 @@
                     @endif
                 </section>
 
-                <a class="emergency-button" href="tel:112">
-                    Nomor darurat · 112
-                </a>
+                <div class="detail-actions">
+                    @if ($disaster->latitude !== null && $disaster->longitude !== null)
+                        <a class="evacuation-button" href="{{ route('peta.index', ['disaster' => $disaster->id, 'plan' => 'evacuation']) }}">Lihat jalur evakuasi di peta</a>
+                    @else
+                        <span class="evacuation-button" aria-disabled="true" style="opacity:.55;cursor:not-allowed">Lokasi kejadian belum tersedia</span>
+                    @endif
+                    <a class="emergency-button" href="tel:112">Nomor darurat · 112</a>
+                </div>
+                <p class="evacuation-note">Rute dimulai dari titik kejadian dan tujuan dipilih otomatis dari tempat evakuasi resmi yang dikelola admin. Ikuti arahan petugas/BPBD di lapangan.</p>
             </div>
         </article>
     </main>

@@ -231,7 +231,7 @@
             .form-panel { padding: 36px 24px 48px; }
         }
     </style>
-    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=7">
+    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=10">
     <script src="{{ asset('js/sigana-theme.js') }}?v=4" defer></script>
 </head>
 
@@ -240,7 +240,7 @@
         <section class="brand-panel">
             <div class="brand-content">
                 <div class="brand-icon" aria-hidden="true">
-                    <img src="{{ asset('images/sigana-mark.svg') }}" alt="" style="width:25px;height:25px">
+                    <img src="{{ asset('images/sigana-logo.jpg') }}" alt="" style="width:34px;height:34px;object-fit:contain;border-radius:inherit">
                 </div>
                 <h1 class="brand-title">SIGANA</h1>
                 <p class="brand-description">

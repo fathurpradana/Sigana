@@ -929,65 +929,108 @@
             object-position: center;
             border-radius: 50%;
         }
+
+        /* Dashboard baru: sambutan, akses utama, laporan terverifikasi, dan kesiapsiagaan. */
+        :root { --dashboard-surface: var(--sigana-surface, #fff); --dashboard-line: var(--sigana-line, #e4eae8); }
+        .main { padding:clamp(22px,3vw,42px); }
+        .topbar { margin-bottom:22px; }
+        .welcome h1 { color:var(--text); font-size:clamp(24px,2.7vw,34px); letter-spacing:-.035em; }
+        .welcome p { font-size:14px; }
+        .dashboard-hero { position:relative; display:grid; grid-template-columns:minmax(0,1.3fr) minmax(220px,.7fr); gap:18px; min-height:230px; overflow:hidden; margin-bottom:16px; padding:clamp(24px,3vw,38px); border:1px solid #0d5260; border-radius:22px; background:radial-gradient(circle at 82% 28%,rgb(91 178 175 / 32%),transparent 26%),linear-gradient(118deg,#0b4552 0%,#105b68 56%,#167d83 100%); color:#fff; }
+        .hero-copy { position:relative; z-index:2; align-self:center; max-width:650px; }
+        .hero-kicker,.section-kicker { display:block; color:#72d6cb; font-size:10px; font-weight:800; letter-spacing:.15em; }
+        .hero-copy h2 { margin:12px 0 10px; color:#fff; font-size:clamp(28px,3vw,40px); line-height:1.1; letter-spacing:-.04em; }
+        .hero-copy p { max-width:570px; margin:0; color:#d4e9e9; font-size:14px; line-height:1.7; }
+        .hero-actions { display:flex; flex-wrap:wrap; gap:9px; margin-top:21px; }
+        .hero-button { display:inline-flex; min-height:42px; align-items:center; justify-content:center; gap:11px; padding:0 15px; border:1px solid transparent; border-radius:10px; font-size:12px; font-weight:800; text-decoration:none; transition:transform .18s ease,background .18s ease; }
+        .hero-button:hover { transform:translateY(-2px); }
+        .hero-button.primary { background:#fff; color:#105361; }
+        .hero-button.secondary { border-color:rgb(255 255 255 / 32%); background:rgb(255 255 255 / 8%); color:#fff; }
+        .hero-focus { position:relative; display:grid; min-height:180px; place-items:center; }
+        .focus-orbit { position:absolute; width:185px; height:185px; border:1px solid rgb(211 247 240 / 24%); border-radius:50%; }
+        .orbit-two { width:135px; height:135px; border-style:dashed; }
+        .focus-core { z-index:1; display:grid; width:70px; height:70px; place-items:center; border:1px solid rgb(255 255 255 / 45%); border-radius:22px; background:#fff; box-shadow:0 12px 34px rgb(0 0 0 / 18%); }
+        .focus-core img { width:42px; height:42px; }
+        .focus-caption { position:absolute; z-index:2; right:0; bottom:0; display:grid; gap:4px; min-width:205px; padding:12px 15px; border:1px solid rgb(255 255 255 / 18%); border-radius:12px; background:rgb(6 48 58 / 74%); backdrop-filter:blur(8px); }
+        .focus-caption span,.focus-caption small { color:#c9e0e0; font-size:10px; }
+        .focus-caption strong { color:#fff; font-size:14px; }
+        .focus-caption i { color:#73d4c7; font-style:normal; }
+        .quick-actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:16px; }
+        .action-card { display:flex; min-width:0; min-height:74px; align-items:center; gap:11px; padding:12px; border:1px solid var(--dashboard-line); border-radius:14px; background:var(--dashboard-surface); color:var(--text); text-decoration:none; transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease; }
+        .action-card:hover { transform:translateY(-2px); border-color:#a8cdcb; box-shadow:0 9px 22px rgb(21 68 72 / 8%); }
+        .action-icon { display:grid; width:38px; height:38px; flex:0 0 38px; place-items:center; border-radius:12px; font-size:19px; font-weight:800; }
+        .action-icon.aqua { background:#e6f4f5; color:#087f8c; }
+        .action-icon.orange { background:#fff1e7; color:#c66a23; }
+        .action-icon.green { background:#e9f5ee; color:#32825b; }
+        .action-icon.violet { background:#f0edfa; color:#725bb0; }
+        .action-copy { display:grid; min-width:0; gap:4px; }
+        .action-copy strong { overflow:hidden; font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+        .action-copy small { overflow:hidden; color:var(--muted); font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
+        .action-arrow { margin-left:auto; color:#8ba0a1; font-size:16px; }
+        .stats { grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:16px; }
+        .stat-card { position:relative; min-height:104px; padding:15px 16px; border-color:var(--dashboard-line); border-radius:14px; background:var(--dashboard-surface); }
+        .stat-card::before { position:absolute; top:15px; left:0; width:3px; height:34px; border-radius:0 4px 4px 0; background:#d44f42; content:""; }
+        .stat-card.orange::before { background:#df9a3c; }
+        .stat-card.blue::before { background:#3892a0; }
+        .stat-card.green::before { background:#4d9a72; }
+        .stat-card span { margin-bottom:7px; color:var(--muted); font-size:10px; }
+        .stat-card strong { display:block; overflow:hidden; color:var(--text); font-size:23px; font-weight:800; letter-spacing:-.03em; text-overflow:ellipsis; white-space:nowrap; }
+        .stat-card.red strong { color:#ce493b; }
+        .stat-card.orange strong { color:#b36b1c; }
+        .stat-card.blue strong { color:#176c7a; }
+        .stat-card.green strong { color:#347d59; font-size:17px; letter-spacing:0; }
+        .stat-card small { display:block; overflow:hidden; margin-top:5px; color:#91a0a0; font-size:9px; text-overflow:ellipsis; white-space:nowrap; }
+        .dashboard-grid { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(300px,.85fr); gap:14px; align-items:start; padding-bottom:20px; }
+        .panel,.preparedness-panel { min-width:0; overflow:hidden; border:1px solid var(--dashboard-line); border-radius:17px; background:var(--dashboard-surface); box-shadow:0 8px 24px rgb(23 58 64 / 4%); }
+        .panel-heading { align-items:flex-start; padding:19px 20px 13px; }
+        .panel-heading h2,.preparedness-heading h2 { margin:5px 0 0; color:var(--text); font-size:17px; letter-spacing:-.02em; }
+        .panel-heading p { margin:5px 0 0; color:var(--muted); font-size:11px; }
+        .panel-heading a { margin-top:12px; font-size:11px; white-space:nowrap; }
+        .panel-heading a span { margin-left:4px; }
+        .section-kicker { color:#16828b; font-size:9px; }
+        .updates { padding:0 20px 12px; }
+        .update-item { position:relative; gap:12px; padding:13px 0; }
+        .update-thumb { width:58px; height:58px; flex-basis:58px; border-radius:12px; }
+        .update-copy .tag { margin-bottom:5px; }
+        .tag { padding:4px 8px; background:#fff0e9; color:#b7472e; font-size:9px; }
+        .tag.tag-quake { background:#fff4df; color:#a66b1a; }
+        .update-item h3 { margin-bottom:5px; color:var(--text); font-size:12px; }
+        .update-item p { color:var(--muted); font-size:10px; line-height:1.5; }
+        .update-item p i { padding:0 3px; color:#a8b2b1; font-style:normal; }
+        .verified-badge { flex:0 0 auto; padding:5px 7px; border-radius:999px; background:#edf7f1; color:#3e815c; font-size:9px; font-weight:700; }
+        .updates-empty { margin:0; padding:18px 0; color:var(--muted); font-size:12px; }
+        .empty-updates { display:grid; justify-items:center; gap:7px; padding:28px 12px; text-align:center; }
+        .empty-updates > span { display:grid; width:38px; height:38px; place-items:center; border-radius:50%; background:#edf7f1; color:#3e815c; font-size:18px; }
+        .empty-updates strong { font-size:13px; }
+        .empty-updates p { margin:0; color:var(--muted); font-size:11px; }
+        .empty-updates a,.preparedness-link { color:#0e7180; font-size:11px; font-weight:800; text-decoration:none; }
+        .preparedness-panel { padding:20px; }
+        .preparedness-heading { display:flex; align-items:center; gap:11px; }
+        .preparedness-heading h2 { font-size:16px; }
+        .preparedness-icon { display:grid; width:38px; height:38px; flex:0 0 38px; place-items:center; border-radius:12px; background:#fff5df; color:#ba7a18; font-size:20px; }
+        .preparedness-intro { margin:12px 0 4px; color:var(--muted); font-size:11px; line-height:1.6; }
+        .preparedness-list { display:grid; gap:0; margin:0; padding:0; list-style:none; }
+        .preparedness-list li { display:flex; gap:11px; padding:13px 0; border-bottom:1px solid #edf1ef; }
+        .preparedness-list li > span { display:grid; width:26px; height:26px; flex:0 0 26px; place-items:center; border-radius:8px; background:#edf5f4; color:#16717d; font-size:9px; font-weight:800; }
+        .preparedness-list strong { display:block; color:var(--text); font-size:11px; }
+        .preparedness-list p { margin:4px 0 0; color:var(--muted); font-size:10px; line-height:1.5; }
+        .preparedness-link { display:inline-flex; gap:7px; margin-top:13px; }
+        .emergency-strip { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:17px; padding:12px 14px; border-radius:12px; background:#fff2ef; color:#a43d2c; text-decoration:none; }
+        .emergency-strip small,.emergency-strip strong { display:block; }
+        .emergency-strip small { margin-bottom:4px; color:#9a6259; font-size:9px; }
+        .emergency-strip strong { font-size:15px; }
+        .phone-icon { display:grid; width:34px; height:34px; place-items:center; border-radius:50%; background:white; font-size:18px; }
+        @media(max-width:1100px) { .quick-actions { grid-template-columns:repeat(2,minmax(0,1fr)); } .dashboard-grid { grid-template-columns:minmax(0,1fr); } }
+        @media(max-width:800px) { .dashboard-hero { grid-template-columns:minmax(0,1fr) 220px; padding:23px; } .stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+        @media(max-width:680px) { .main { padding:20px 14px 30px; } .dashboard-hero { grid-template-columns:minmax(0,1fr); min-height:auto; padding:23px 19px; } .hero-copy h2 { font-size:31px; } .hero-focus { min-height:150px; } .focus-caption { right:0; bottom:0; } .quick-actions { gap:8px; } .action-card { min-height:70px; gap:8px; padding:9px; } .action-icon { width:34px; height:34px; flex-basis:34px; } .action-copy strong { font-size:10px; } .action-copy small { font-size:9px; } .stat-card { min-height:94px; padding:12px; } .stat-card strong { font-size:20px; } .stat-card.green strong { font-size:15px; } .panel-heading { padding:16px 14px 12px; } .updates { padding:0 14px 12px; } .verified-badge { display:none; } }
     </style>
-    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=7">
+    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=10">
     <script src="{{ asset('js/sigana-theme.js') }}?v=4" defer></script>
 </head>
 
 <body>
 <div class="app">
-    <aside class="sidebar">
-        <div class="brand">
-            <div class="brand-icon" aria-hidden="true">
-                <img src="{{ asset('images/sigana-mark.svg') }}" alt="" style="width:25px;height:25px">
-            </div>
-            <div>
-                <h2 class="brand-name">SIGANA</h2>
-                <p class="brand-caption">Monitoring Bencana Alam</p>
-            </div>
-        </div>
-
-        <nav class="nav" aria-label="Menu utama">
-            <a class="active" href="{{ auth()->check() ? route('dashboard') : route('guest.home') }}">
-                <span>⌂</span> Dashboard
-            </a>
-            <a class="{{ request()->routeIs('peta.*') ? 'active' : '' }}" href="{{ route('peta.index') }}">
-                <span>◎</span> Peta
-            </a>
-            <a href="{{ route('bencana.index') }}">
-                <span>⚠</span> Bencana
-            </a>
-            <a href="{{ route('tips.index') }}">
-                <span>♡</span> Tips &amp; darurat
-            </a>
-            <a href="{{ route('bantuan.index') }}">
-                <span>◌</span> Bantuan
-            </a>
-            <a class="{{ request()->routeIs('bantuan.report.form') ? 'active' : '' }}" href="{{ route('bantuan.report.form') }}">
-                <span>＋</span> Lapor Bencana
-            </a>
-            <a class="{{ request()->routeIs('damage-scan.*') ? 'active' : '' }}" href="{{ route('damage-scan.index') }}"><span>⌕</span> Scan Kerusakan</a>
-            <a href="{{ route('profil.index') }}">
-    <span>♙</span> Profil
-</a>
-        </nav>
-
-        <div class="sidebar-bottom">
-            <div class="emergency-card">
-                <span>Keadaan darurat?</span>
-                <strong>112</strong>
-            </div>
-
-            @if (auth()->check())
-                <form class="logout-form" method="POST" action="{{ route('logout') }}">
-                    @csrf
-                    <button class="logout-button" type="submit">Keluar dari akun</button>
-                </form>
-            @else
-                <a class="logout-button" href="{{ route('login') }}">Masuk ke akun</a>
-            @endif
-        </div>
-    </aside>
+    @include('partials.sidebar')
 
     <main class="main">
         <header class="topbar">
@@ -1108,32 +1151,40 @@
             </div>
         </header>
 
-        <section class="stats" aria-label="Ringkasan bencana">
-            <article class="stat-card red">
-                <span>Kejadian aktif</span>
-                <strong>[{{ $stats['active'] }}]</strong>
-            </article>
-            <article class="stat-card orange">
-                <span>Sedang dipantau</span>
-                <strong>[{{ $stats['monitored'] }}]</strong>
-            </article>
-            <article class="stat-card blue">
-                <span>Wilayah terdampak</span>
-                <strong>[{{ $stats['areas'] }}]</strong>
-            </article>
-            <article class="stat-card blue">
-                <span>Pembaruan terakhir</span>
-                <strong>[{{ $stats['latest'] }}]</strong>
-            </article>
+        <section class="dashboard-hero" aria-labelledby="heroTitle">
+            <div class="hero-copy">
+                <span class="hero-kicker">PUSAT INFORMASI SIGANA</span>
+                <h2 id="heroTitle">Kenali risikonya.<br>Siapkan langkahnya.</h2>
+                <p>Pantau laporan banjir dan gempa yang sudah diverifikasi, temukan panduan keselamatan, dan akses bantuan dengan cepat.</p>
+                <div class="hero-actions">
+                    <a class="hero-button primary" href="{{ route('peta.index') }}">Jelajahi peta <span aria-hidden="true">↗</span></a>
+                    <a class="hero-button secondary" href="{{ auth()->check() ? route('bantuan.report.form') : route('login') }}">{{ auth()->check() ? 'Lapor bencana' : 'Masuk untuk melapor' }}</a>
+                </div>
+            </div>
+            <div class="hero-focus" aria-label="Fokus informasi SIGANA">
+                <div class="focus-orbit orbit-one"></div><div class="focus-orbit orbit-two"></div>
+                <div class="focus-core"><img src="{{ asset('images/sigana-logo.jpg') }}" alt="" width="42" height="42"></div>
+                <div class="focus-caption"><span>Fokus pemantauan</span><strong>Banjir <i>·</i> Gempa bumi</strong><small>Informasi kejadian terverifikasi</small></div>
+            </div>
         </section>
 
-        <section class="content-grid">
-            <article class="panel" id="updates">
-                <div class="panel-heading">
-                    <h2>Update terbaru</h2>
-                    <a href="{{ route('bencana.index') }}">Lihat semua</a>
-                </div>
+        <section class="quick-actions" aria-label="Akses cepat">
+            <a class="action-card" href="{{ route('peta.index') }}"><span class="action-icon aqua" aria-hidden="true">◎</span><span class="action-copy"><strong>Peta bencana</strong><small>Lihat lokasi kejadian</small></span><span class="action-arrow" aria-hidden="true">↗</span></a>
+            <a class="action-card" href="{{ auth()->check() ? route('bantuan.report.form') : route('login') }}"><span class="action-icon orange" aria-hidden="true">＋</span><span class="action-copy"><strong>Lapor kejadian</strong><small>Sampaikan kondisi lapangan</small></span><span class="action-arrow" aria-hidden="true">↗</span></a>
+            <a class="action-card" href="{{ route('tips.index') }}"><span class="action-icon green" aria-hidden="true">♡</span><span class="action-copy"><strong>Tips keselamatan</strong><small>Persiapan banjir &amp; gempa</small></span><span class="action-arrow" aria-hidden="true">↗</span></a>
+            <a class="action-card" href="{{ auth()->check() ? route('damage-scan.index') : route('login') }}"><span class="action-icon violet" aria-hidden="true">⌕</span><span class="action-copy"><strong>Pemindai kerusakan</strong><small>Pengamatan awal bangunan</small></span><span class="action-arrow" aria-hidden="true">↗</span></a>
+        </section>
 
+        <section class="stats" aria-label="Ringkasan laporan terverifikasi">
+            <article class="stat-card red"><span>Kejadian aktif</span><strong>{{ $stats['active'] }}</strong><small>Laporan disetujui admin</small></article>
+            <article class="stat-card orange"><span>Sedang dipantau</span><strong>{{ $stats['monitored'] }}</strong><small>Kondisi dalam pemantauan</small></article>
+            <article class="stat-card blue"><span>Lokasi tercatat</span><strong>{{ $stats['areas'] }}</strong><small>Lokasi pada laporan disetujui</small></article>
+            <article class="stat-card green"><span>Pembaruan terakhir</span><strong>{{ $stats['latest'] }}</strong><small>Tanggal pembaruan laporan</small></article>
+        </section>
+
+        <section class="dashboard-grid">
+            <article class="panel updates-panel" id="updates">
+                <div class="panel-heading"><div><span class="section-kicker">LAPORAN TERKINI</span><h2>Pantauan terbaru</h2><p>Hanya kejadian yang sudah diverifikasi admin.</p></div><a href="{{ route('bencana.index') }}">Semua laporan <span aria-hidden="true">→</span></a></div>
                 <div class="updates">
                     @forelse ($disasters->take(5) as $disaster)
                         @php
@@ -1142,24 +1193,31 @@
                                 : null;
                         @endphp
                         <a class="update-item" href="{{ route('bencana.detail', $disaster->id) }}">
-                            <span class="update-thumb" aria-hidden="true">
-                                @if ($updateImageUrl)
-                                    <img src="{{ $updateImageUrl }}" alt="" loading="lazy">
-                                @else
-                                    📍
-                                @endif
-                            </span>
+                            <span class="update-thumb" aria-hidden="true">@if ($updateImageUrl)<img src="{{ $updateImageUrl }}" alt="" loading="lazy">@else<span>⌖</span>@endif</span>
                             <span class="update-copy">
-                                <span class="tag">{{ $disaster->category }}</span>
+                                <span class="tag {{ \Illuminate\Support\Str::contains(\Illuminate\Support\Str::lower($disaster->category), 'gempa') ? 'tag-quake' : '' }}">{{ $disaster->category }}</span>
                                 <h3>{{ $disaster->title }}</h3>
-                                <p>Diunggah: {{ $disaster->created_at ? \Illuminate\Support\Carbon::parse($disaster->created_at, 'UTC')->setTimezone('Asia/Jakarta')->locale('id')->translatedFormat('j M Y · H.i') . ' WIB' : 'Waktu unggah tidak tersedia' }} · {{ $disaster->location }}</p>                            </span>
+                                <p><span aria-hidden="true">⌖</span> {{ $disaster->location }} <i>·</i> {{ $disaster->occurred_at ? \Illuminate\Support\Carbon::parse($disaster->occurred_at, 'UTC')->setTimezone('Asia/Jakarta')->locale('id')->translatedFormat('j M Y · H.i') . ' WIB' : 'Waktu kejadian belum tersedia' }}</p>
+                            </span>
+                            <span class="verified-badge">Terverifikasi</span>
                         </a>
                     @empty
-                        <p class="updates-empty">Belum ada kejadian bencana di database.</p>
+                        <div class="empty-updates"><span aria-hidden="true">✓</span><strong>Belum ada laporan terverifikasi</strong><p>Laporan yang disetujui admin akan tampil di bagian ini.</p><a href="{{ route('bencana.index') }}">Lihat halaman bencana</a></div>
                     @endforelse
                 </div>
             </article>
 
+            <aside class="preparedness-panel">
+                <div class="preparedness-heading"><span class="preparedness-icon" aria-hidden="true">✦</span><div><span class="section-kicker">MULAI DARI SEKARANG</span><h2>Siapkan diri sebelum bencana</h2></div></div>
+                <p class="preparedness-intro">Langkah kecil yang bisa membantu kamu dan keluarga lebih siap.</p>
+                <ol class="preparedness-list">
+                    <li><span>01</span><div><strong>Simpan nomor penting</strong><p>Pastikan nomor keluarga dan layanan darurat mudah ditemukan.</p></div></li>
+                    <li><span>02</span><div><strong>Kenali jalur dan titik aman</strong><p>Ikuti informasi resmi dari BPBD di wilayahmu.</p></div></li>
+                    <li><span>03</span><div><strong>Siapkan kebutuhan dasar</strong><p>Satukan obat, air minum, dokumen, dan senter dalam tas siaga.</p></div></li>
+                </ol>
+                <a class="preparedness-link" href="{{ route('tips.index') }}">Baca panduan keselamatan <span aria-hidden="true">→</span></a>
+                <a class="emergency-strip" href="tel:112"><span><small>Keadaan darurat?</small><strong>Hubungi 112</strong></span><span class="phone-icon" aria-hidden="true">☎</span></a>
+            </aside>
         </section>
     </main>
 </div>
@@ -1229,8 +1287,12 @@
         if (matches.length === 0) {
             const empty = document.createElement('p');
             empty.className = 'search-empty';
-            empty.textContent = 'Tidak ada kejadian atau wilayah yang cocok.';
-            searchSuggestions.append(empty);
+            empty.textContent = 'Tidak ada kecocokan di kejadian terbaru.';
+            const browse = document.createElement('a');
+            browse.className = 'search-suggestion';
+            browse.href = @json(route('bencana.index')) + '?q=' + encodeURIComponent(disasterSearch.value.trim());
+            browse.textContent = 'Cari di semua laporan bencana →';
+            searchSuggestions.append(empty, browse);
         } else {
             matches.forEach(function (item) {
                 const link = document.createElement('a');

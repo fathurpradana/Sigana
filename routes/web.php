@@ -1,15 +1,16 @@
 <?php
 
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DisasterController;
-use App\Http\Controllers\TipsController;
-use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\DisasterReportController;
-use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\FamilySafeCheckController;
 use App\Http\Controllers\MapController;
-use App\Http\Controllers\AdminDashboardController;
-use App\Http\Controllers\AdminController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TipsController;
 use App\Support\DisasterCategoryScope;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -66,14 +67,28 @@ Route::middleware('auth')->group(function () {
         Route::delete('/pengguna/{id}', [AdminController::class, 'destroyUser'])->whereNumber('id')->name('users.destroy');
         Route::post('/pengumuman', [AdminController::class, 'storeAnnouncement'])->name('announcements.store');
         Route::delete('/notifikasi/{id}', [AdminController::class, 'destroyNotification'])->whereNumber('id')->name('notifications.destroy');
+        Route::post('/titik-evakuasi', [AdminController::class, 'storeEvacuationPoint'])->name('evacuation-points.store');
+        Route::put('/titik-evakuasi/{id}', [AdminController::class, 'updateEvacuationPoint'])->whereNumber('id')->name('evacuation-points.update');
+        Route::delete('/titik-evakuasi/{id}', [AdminController::class, 'destroyEvacuationPoint'])->whereNumber('id')->name('evacuation-points.destroy');
     });
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/profil/edit', [ProfileController::class, 'edit'])->name('profil.edit');
     Route::get('/profil/foto', [ProfileController::class, 'photo'])->name('profil.photo');
     Route::put('/profil', [ProfileController::class, 'update'])->name('profil.update');
     Route::post('/profil/notifikasi', [ProfileController::class, 'updateNotificationPreference'])
-    ->name('profil.notifications');
+        ->name('profil.notifications');
+
+    Route::get('/cek-aman', [FamilySafeCheckController::class, 'index'])->name('family-safe-check.index');
+    Route::post('/cek-aman', [FamilySafeCheckController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('family-safe-check.store');
+    Route::delete('/cek-aman/tautan', [FamilySafeCheckController::class, 'revoke'])
+        ->name('family-safe-check.revoke');
 });
+
+Route::get('/cek-aman/status/{token}', [FamilySafeCheckController::class, 'shared'])
+    ->middleware('throttle:30,1')
+    ->name('family-safe-check.shared');
 
 Route::post('/notifikasi/dibaca', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 Route::post('/notifikasi/{id}/dibaca', [NotificationController::class, 'markRead'])->whereNumber('id')->name('notifications.read');

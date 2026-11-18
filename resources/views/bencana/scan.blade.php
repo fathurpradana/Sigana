@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pemindai Kerusakan | SIGANA</title>
-    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=9">
-    <link rel="stylesheet" href="{{ asset('css/sigana-scan.css') }}?v=3">
+    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=12">
+    <link rel="stylesheet" href="{{ asset('css/sigana-scan.css') }}?v=5">
     <script src="{{ asset('js/sigana-theme.js') }}?v=6" defer></script>
 </head>
 <body class="scan-page">

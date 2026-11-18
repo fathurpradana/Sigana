@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\DisasterCategoryScope;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use App\Support\DisasterCategoryScope;
 
 class DashboardController extends Controller
 {
@@ -16,8 +16,9 @@ class DashboardController extends Controller
         DisasterCategoryScope::apply($disasterQuery, 'c.name');
         $disasters = $disasterQuery
             ->where('d.verification_status', 'Disetujui')
-            ->select('d.id', 'd.title', 'd.location', 'd.latitude', 'd.longitude', 'd.occurred_at', 'd.created_at', 'd.status', 'd.description', 'd.photo', 'd.updated_at', 'd.approved_at', 'c.name as category')
+            ->select('d.id', 'd.title', 'd.location', 'd.occurred_at', 'd.created_at', 'd.photo', 'c.name as category')
             ->orderByRaw('COALESCE(d.created_at, d.occurred_at) DESC')
+            ->limit(50)
             ->get();
 
         $hasProfilePhoto = Auth::check() && DB::table('users')->where('id', Auth::id())->whereNotNull('profile_photo')->exists();
@@ -52,8 +53,8 @@ class DashboardController extends Controller
         }
 
         if (! $notificationsEnabled) {
-        $notificationsQuery->whereRaw('1 = 0');
-    }
+            $notificationsQuery->whereRaw('1 = 0');
+        }
 
         $notifications = (clone $notificationsQuery)->orderByDesc('created_at')->limit(5)->get();
         $unreadNotifications = (clone $notificationsQuery)->where('is_read', false)->count();
@@ -74,12 +75,12 @@ class DashboardController extends Controller
         // Kejadian lama tanpa baris notifikasi ditampilkan sebagai riwayat yang sudah dibaca.
         $knownMessages = $notifications->pluck('message')->all();
         $historyNotifications = ($notificationsEnabled ? $disasters : collect())
-            ->reject(fn ($disaster) => in_array($disaster->category . ' dilaporkan di ' . $disaster->location . '.', $knownMessages, true))
+            ->reject(fn ($disaster) => in_array($disaster->category.' dilaporkan di '.$disaster->location.'.', $knownMessages, true))
             ->take(max(0, 5 - $notifications->count()))
             ->map(fn ($disaster) => (object) [
                 'title' => $disaster->title,
                 'disaster_id' => $disaster->id,
-                'message' => $disaster->category . ' di ' . $disaster->location . '.',
+                'message' => $disaster->category.' di '.$disaster->location.'.',
                 'is_read' => true,
                 'created_at' => $disaster->created_at ?? $disaster->occurred_at,
             ]);
