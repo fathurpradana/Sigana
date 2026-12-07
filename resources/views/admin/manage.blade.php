@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kelola SIGANA | Admin</title>
+    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=11">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <style>
         :root { --teal:#105461; --teal2:#174f5a; --page:#f3f5f2; --line:#dfe7e4; --text:#17343a; --muted:#718287; --red:#c84b37; }
@@ -14,8 +15,8 @@
         .brand strong { font-size:18px; letter-spacing:.04em; }.brand span { display:block; margin-top:4px; color:#d2e4e5; font-size:12px; }
         .header-actions { display:flex; align-items:center; gap:10px; }.header-actions a,.header-actions button { padding:10px 13px; border:1px solid #ffffff70; border-radius:9px; background:transparent; color:white; text-decoration:none; font:inherit; cursor:pointer; }
         .shell { position:relative; z-index:0; display:grid; grid-template-columns:225px minmax(0,1fr); gap:24px; width:min(1500px,100%); margin:0 auto; padding:24px; }
-        aside { align-self:start; position:sticky; top:84px; display:grid; gap:7px; padding:12px; border:1px solid var(--line); border-radius:15px; background:white; }
-        aside a { padding:11px 12px; border-radius:9px; color:var(--text); font-size:13px; text-decoration:none; } aside a:hover { background:#eaf2f1; color:var(--teal); }
+        .admin-nav { align-self:start; position:sticky; top:84px; display:grid; gap:7px; padding:12px; border:1px solid var(--line); border-radius:15px; background:white; }
+        .admin-nav a { padding:11px 12px; border-radius:9px; color:var(--text); font-size:13px; text-decoration:none; } .admin-nav a:hover { background:#eaf2f1; color:var(--teal); }
         main { min-width:0; }.page-title { margin:0; font-size:30px; }.lead { margin:8px 0 22px; color:var(--muted); }
         .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:22px; }.stat,.panel { border:1px solid var(--line); border-radius:14px; background:white; }.stat { padding:17px; }.stat span { color:var(--muted); font-size:12px; }.stat strong { display:block; margin-top:8px; color:var(--teal); font-size:25px; }
         .panel { margin:0 0 20px; padding:20px; scroll-margin-top:84px; }.panel-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:15px; }.panel h2 { margin:0; font-size:19px; }.panel p.hint { margin:6px 0 0; color:var(--muted); font-size:12px; line-height:1.5; }
@@ -35,7 +36,7 @@
 .verification-map-block .map-coordinate-readout { margin:9px 0 0; color:var(--teal); font-weight:700; }
 .leaflet-container { z-index:0 !important; }
 .leaflet-control-container,.leaflet-top,.leaflet-bottom { z-index:10 !important; }
-        @media(max-width:950px) { .shell { grid-template-columns:1fr; padding:16px; } aside { position:static; display:flex; gap:4px; overflow-x:auto; } aside a { flex:0 0 auto; white-space:nowrap; }.stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+        @media(max-width:950px) { .shell { grid-template-columns:1fr; padding:16px; } .admin-nav { position:static; display:block; } .admin-nav-links { display:flex; gap:4px; overflow-x:auto; } .admin-nav a { flex:0 0 auto; white-space:nowrap; }.stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
         @media(max-width:560px) { header { align-items:flex-start; }.header-actions { flex-direction:column; align-items:stretch; }.stats,.form-grid { grid-template-columns:1fr; }.field.full { grid-column:auto; }.panel { padding:14px; }.page-title { font-size:25px; } }
         .header-actions { flex-wrap:wrap; min-width:0; }
         .header-actions form { min-width:0; margin:0; }
@@ -51,35 +52,85 @@
         }
         @media(max-width:560px) { .header-actions { flex-direction:initial; align-items:initial; }.evacuation-link-form .button { width:100%; } }
     </style>
-    <link rel="stylesheet" href="{{ asset('css/sigana-theme.css') }}?v=10">
     <script src="{{ asset('js/sigana-theme.js') }}?v=4" defer></script>
+    <style>
+        .admin-shell { width:min(1560px,100%); grid-template-columns:245px minmax(0,1fr); gap:20px; padding:24px clamp(16px,2.5vw,34px); }
+        .brand { display:flex; align-items:center; gap:12px; }
+        .brand img { display:block; flex:0 0 42px; border:2px solid rgb(255 255 255 / 30%); border-radius:12px; background:#fff; object-fit:cover; }
+        .admin-nav { z-index:20; max-height:calc(100vh - 106px); overflow:auto; border-color:#dfe8eb; border-radius:16px; box-shadow:0 10px 30px rgb(24 47 59 / 5%); }
+        .admin-nav-title { margin:2px 10px 5px; color:#788889; font-size:10px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+        .admin-nav-search { width:100%; min-height:39px; margin-bottom:5px; padding:8px 10px; border:1px solid #dfe8eb; border-radius:9px; color:#19373d; font:inherit; font-size:12px; }
+        .admin-nav-links { display:grid; gap:4px; }
+        .admin-nav-links a { display:flex; align-items:center; min-height:39px; gap:9px; padding:8px 10px; border:1px solid transparent; border-radius:9px; color:#36515b; font-weight:600; }
+        .admin-nav-links a::before { width:7px; height:7px; flex:0 0 7px; border-radius:50%; background:#b8c9cc; content:""; }
+        .admin-nav-links a:hover,.admin-nav-links a[aria-current="location"] { border-color:#d5e6e6; background:#eef6f5; color:#105461; }
+        .admin-nav-links a[aria-current="location"]::before { background:#159a9c; box-shadow:0 0 0 3px #d7eeee; }
+        .admin-nav-empty { margin:7px 10px 2px; color:#718287; font-size:12px; }
+        .admin-main { padding-bottom:60px; }
+        .admin-intro { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin-bottom:21px; }
+        .admin-intro .lead { max-width:680px; margin-bottom:0; line-height:1.6; }
+        .stats { gap:13px; }
+        .stat-link { display:block; min-width:0; color:inherit; text-decoration:none; }
+        .stat { min-height:110px; border-radius:15px; transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease; }
+        .stat-link:hover .stat { transform:translateY(-2px); border-color:#a9cdce; box-shadow:0 12px 24px rgb(16 84 97 / 8%); }
+        .stat small { display:block; margin-top:8px; color:#087f8b; font-size:11px; font-weight:700; }
+        .panel { padding:clamp(16px,2vw,23px); border-radius:16px; box-shadow:0 8px 28px rgb(24 47 59 / 4%); }
+        .panel-head { align-items:center; padding-bottom:13px; border-bottom:1px solid #edf1f0; }
+        .panel-head h2 { letter-spacing:-.02em; }
+        .create-box { background:#f8fbfa; }
+        .create-box summary,.record summary { display:flex; align-items:center; min-height:38px; }
+        .record-list { gap:11px; }
+        .record { border-radius:13px; }
+        .record-meta { font-size:12px; line-height:1.55; }
+        .button { min-height:40px; border-radius:9px; transition:transform .15s ease,background .15s ease; }
+        .button:hover { transform:translateY(-1px); }
+        .button.danger { border:1px solid #f2d5ce; }
+        .table-wrap { border:1px solid #e5ecea; border-radius:12px; }
+        table { min-width:640px; }
+        th { background:#f7faf9; }
+        .status-pill { font-weight:700; }
+        html[data-theme="dark"] .admin-nav { border-color:var(--sigana-line); background:var(--sigana-surface); }
+        html[data-theme="dark"] .admin-nav-title,.admin-nav-empty { color:var(--sigana-muted); }
+        html[data-theme="dark"] .admin-nav-search { border-color:var(--sigana-line); background:var(--sigana-surface-soft); color:var(--sigana-text); }
+        html[data-theme="dark"] .admin-nav-links a { color:var(--sigana-text); }
+        html[data-theme="dark"] .admin-nav-links a:hover,html[data-theme="dark"] .admin-nav-links a[aria-current="location"] { background:var(--sigana-surface-soft); }
+        @media(max-width:950px) { .admin-shell { grid-template-columns:1fr; gap:14px; } .admin-nav { max-height:none; } .admin-nav-title { margin-top:0; } .admin-nav-links { flex-direction:row; } }
+        @media(max-width:760px) { .admin-intro { align-items:flex-start; flex-direction:column; } }
+        @media(max-width:560px) { .admin-shell { padding:12px; } .stats { gap:8px; } .stat { min-height:94px; padding:13px; } .stat strong { font-size:22px; } .panel { scroll-margin-top:20px; } }
+    </style>
 </head>
 <body>
 <header>
-    <div class="brand"><strong>SIGANA · PANEL ADMIN</strong><span>Masuk sebagai {{ auth()->user()->name }}</span></div>
+    <div class="brand"><img src="{{ asset('images/sigana-logo.jpg') }}" alt="" width="42" height="42"><div><strong>SIGANA · PANEL ADMIN</strong><span>Masuk sebagai {{ auth()->user()->name }}</span></div></div>
     <div class="header-actions"><a href="{{ route('admin.dashboard') }}">Ringkasan</a><a href="{{ route('peta.index') }}">Peta kejadian</a><form method="POST" action="{{ route('logout') }}">@csrf<button type="submit">Keluar</button></form></div>
 </header>
-<div class="shell">
-    <aside aria-label="Navigasi pengelolaan">
-        <a href="#bencana-admin">Berita &amp; laporan bencana</a>
-        <a href="#kategori-admin">Kategori bencana</a>
-        <a href="#evakuasi-admin">Titik evakuasi resmi</a>
-        <a href="#tips-admin">Tips keselamatan</a>
-        <a href="#kontak-admin">Nomor darurat</a>
-        <a href="#informasi-admin">Informasi umum</a>
-        <a href="#pengguna-admin">Akun &amp; role</a>
-        <a href="#pengumuman-admin">Notifikasi</a>
+<div class="shell admin-shell">
+    <aside class="admin-nav" aria-label="Navigasi pengelolaan">
+        <p class="admin-nav-title">Menu pengelolaan</p>
+        <input class="admin-nav-search" id="adminNavSearch" type="search" placeholder="Cari bagian admin..." aria-label="Cari bagian admin">
+        <nav class="admin-nav-links" id="adminNavLinks">
+            <a href="#bencana-admin">Berita &amp; laporan bencana</a>
+            <a href="#kategori-admin">Kategori bencana</a>
+            <a href="#evakuasi-admin">Titik evakuasi</a>
+            <a href="#pantau-air-admin">Pantau ketinggian air</a>
+            <a href="#tips-admin">Tips keselamatan</a>
+            <a href="#kontak-admin">Nomor darurat</a>
+            <a href="#informasi-admin">Informasi umum</a>
+            <a href="#pengguna-admin">Akun &amp; role</a>
+            <a href="#pengumuman-admin">Notifikasi</a>
+        </nav>
+        <p class="admin-nav-empty" id="adminNavEmpty" hidden>Bagian tidak ditemukan.</p>
     </aside>
-    <main>
-        <h1 class="page-title">Kelola semua data SIGANA</h1>
-        <p class="lead">Kelola data utama, tinjau laporan, atur akun, dan kirim pengumuman untuk pengguna SIGANA.</p>
+    <main class="admin-main">
+        <div class="admin-intro"><div><h1 class="page-title">Kelola SIGANA</h1>
+        <p class="lead">Tinjau laporan masuk, kelola data, dan pantau aktivitas dari satu halaman.</p></div></div>
         @if(session('status'))<p class="flash" role="status">{{ session('status') }}</p>@endif
         @if($errors->any())<ul class="errors">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>@endif
         <section class="stats" aria-label="Ringkasan data">
-            <article class="stat"><span>Pengguna</span><strong>{{ $stats['users'] }}</strong></article>
-            <article class="stat"><span>Berita bencana</span><strong>{{ $stats['disasters'] }}</strong></article>
-            <article class="stat"><span>Laporan baru</span><strong>{{ $stats['pending_reports'] }}</strong></article>
-            <article class="stat"><span>Kategori</span><strong>{{ $stats['categories'] }}</strong></article>
+            <a class="stat-link" href="#pengguna-admin"><article class="stat"><span>Pengguna terdaftar</span><strong>{{ $stats['users'] }}</strong><small>Kelola akun →</small></article></a>
+            <a class="stat-link" href="#bencana-admin"><article class="stat"><span>Berita bencana</span><strong>{{ $stats['disasters'] }}</strong><small>Buka data bencana →</small></article></a>
+            <a class="stat-link" href="#bencana-admin"><article class="stat"><span>Menunggu verifikasi</span><strong>{{ $stats['pending_reports'] }}</strong><small>Tinjau laporan →</small></article></a>
+            <a class="stat-link" href="#kategori-admin"><article class="stat"><span>Kategori fokus</span><strong>{{ $stats['categories'] }}</strong><small>Lihat kategori →</small></article></a>
         </section>
 
         <section class="panel" id="bencana-admin">
@@ -139,7 +190,7 @@
                 <p class="empty">Tabel titik evakuasi belum dibuat. Jalankan skrip <code>database/migrations/create_evacuation_points.sql</code> di Supabase SQL Editor terlebih dahulu.</p>
             @endunless
             @if($hasEvacuationPoints)
-            <details class="create-box" open><summary>＋ Tambah titik evakuasi</summary>
+            <details class="create-box"><summary>＋ Tambah titik evakuasi</summary>
                 <form method="POST" action="{{ route('admin.evacuation-points.store') }}">@csrf
                     <div class="form-grid">
                         <label class="field">Nama tempat<input name="name" maxlength="180" required placeholder="Contoh: Posko Evakuasi Kecamatan"></label>
@@ -164,6 +215,30 @@
             </div>
             @include('partials.pagination-simple', ['paginator' => $evacuationPoints, 'anchor' => 'evakuasi-admin', 'label' => 'titik evakuasi'])
             @endif
+        </section>
+
+        <section class="panel" id="pantau-air-admin">
+            <div class="panel-head"><div><h2>Data Pantau Air</h2><p class="hint">Hasil analisis yang berhasil langsung tercatat dan tampil kepada pengguna. Status tersimpan otomatis bukan berarti hasil sudah diverifikasi petugas; perkiraan AI tetap perlu dipahami sebagai informasi awal.</p></div></div>
+            @unless($hasWaterLevelReports)
+                <p class="empty">Tabel pengukuran air belum tersedia. Jalankan <code>database/migrations/create_water_level_reports.sql</code> di Supabase SQL Editor.</p>
+            @else
+                <div class="record-list">
+                    @forelse($waterLevelReports as $item)
+                        <article class="record">
+                            <div class="record-top"><div><strong>{{ $item->location_name ?: 'Lokasi tidak dicantumkan' }} · perkiraan {{ number_format((float)$item->water_level_cm, 1, ',', '.') }} cm</strong><div class="record-meta">{{ $item->reporter_name }} · Foto dikirim {{ \Illuminate\Support\Carbon::parse($item->measured_at)->locale('id')->translatedFormat('j M Y, H.i') }} WIB · {{ $item->verification_status === 'Disetujui' && empty($item->reviewed_at) ? 'Tersimpan otomatis' : $item->verification_status }}</div><div class="record-meta">Patokan: {{ $item->measurement_reference ?? 'Tidak tercatat' }} · Keyakinan AI: {{ $item->measurement_confidence ?? 'Tidak tercatat' }}</div><div class="record-meta">{{ $item->disaster_title ?: 'Analisis foto mandiri' }} · {{ $item->notes ?: 'Tanpa catatan tambahan' }}</div>@if($item->latitude !== null && $item->longitude !== null)<div class="record-meta">Koordinat: {{ $item->latitude }}, {{ $item->longitude }}</div>@endif<a href="{{ route('water-level.photo', $item->id) }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Lihat foto patokan ↗</a>@if($item->latitude !== null && $item->longitude !== null) · <a href="https://www.google.com/maps?q={{ $item->latitude }},{{ $item->longitude }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Periksa lokasi di peta ↗</a>@endif</div></div>
+                            @if($item->verification_status === 'Menunggu')
+                                <div class="form-actions">
+                                    <form method="POST" action="{{ route('admin.water-level-reports.review', $item->id) }}">@csrf @method('PUT')<input type="hidden" name="verification_status" value="Disetujui"><button class="button">Setujui</button></form>
+                                    <form method="POST" action="{{ route('admin.water-level-reports.review', $item->id) }}" onsubmit="return confirm('Tolak pengukuran ini?')">@csrf @method('PUT')<input type="hidden" name="verification_status" value="Ditolak"><button class="button danger">Tolak</button></form>
+                                </div>
+                            @endif
+                        </article>
+                    @empty
+                        <p class="empty">Belum ada pengukuran yang dikirim pengguna.</p>
+                    @endforelse
+                </div>
+                @include('partials.pagination-simple', ['paginator' => $waterLevelReports, 'anchor' => 'pantau-air-admin', 'label' => 'pengukuran air'])
+            @endunless
         </section>
 
         <section class="panel" id="tips-admin"><div class="panel-head"><div><h2>Tips keselamatan</h2><p class="hint">Konten ini tampil pada halaman Tips &amp; darurat.</p></div></div>
@@ -196,6 +271,37 @@
         </section>
     </main>
 </div>
+<script>
+(() => {
+    const search = document.getElementById('adminNavSearch');
+    const nav = document.getElementById('adminNavLinks');
+    const empty = document.getElementById('adminNavEmpty');
+    const links = [...(nav?.querySelectorAll('a') ?? [])];
+    const activate = id => links.forEach(link => {
+        if (link.hash === `#${id}`) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+    });
+    search?.addEventListener('input', () => {
+        const term = search.value.trim().toLocaleLowerCase('id');
+        let visible = 0;
+        links.forEach(link => {
+            const matches = link.textContent.toLocaleLowerCase('id').includes(term);
+            link.hidden = !matches;
+            if (matches) visible++;
+        });
+        empty.hidden = visible > 0;
+    });
+    links.forEach(link => link.addEventListener('click', () => activate(link.hash.slice(1))));
+    const sections = [...document.querySelectorAll('.admin-main .panel[id]')];
+    if ('IntersectionObserver' in window) {
+        const observer = new IntersectionObserver(entries => {
+            const current = entries.filter(entry => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+            if (current) activate(current.target.id);
+        }, { rootMargin: '-90px 0px -68% 0px', threshold: [0, .1, .3, .6] });
+        sections.forEach(section => observer.observe(section));
+    }
+})();
+</script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 document.querySelectorAll('[data-verification-details]').forEach((details) => {

@@ -66,7 +66,18 @@ class AdminController extends Controller
             ->orderByDesc('d.occurred_at')
             ->get(['d.id', 'd.title', 'd.location', 'c.name as category']);
 
-        return view('admin.manage', compact('stats', 'categories', 'disasters', 'tips', 'contacts', 'information', 'users', 'notifications', 'evacuationPoints', 'hasEvacuationPoints', 'evacuationDisasters'));
+        $hasWaterLevelReports = Schema::hasTable('water_level_reports');
+        $waterLevelReports = $hasWaterLevelReports
+            ? DB::table('water_level_reports as w')
+                ->join('users as u', 'u.id', '=', 'w.user_id')
+                ->leftJoin('disasters as d', 'd.id', '=', 'w.disaster_id')
+                ->orderByRaw("CASE w.verification_status WHEN 'Menunggu' THEN 0 WHEN 'Disetujui' THEN 1 ELSE 2 END")
+                ->orderByDesc('w.measured_at')
+                ->simplePaginate(10, ['w.*', 'u.name as reporter_name', 'd.title as disaster_title'], 'water_reports_page')
+                ->withQueryString()
+            : collect();
+
+        return view('admin.manage', compact('stats', 'categories', 'disasters', 'tips', 'contacts', 'information', 'users', 'notifications', 'evacuationPoints', 'hasEvacuationPoints', 'evacuationDisasters', 'hasWaterLevelReports', 'waterLevelReports'));
     }
 
     public function storeDisaster(Request $request)
@@ -486,6 +497,34 @@ class AdminController extends Controller
         DB::table('evacuation_points')->where('id', $id)->delete();
 
         return $this->back('Titik evakuasi dihapus dari rekomendasi.', 'evakuasi-admin');
+    }
+
+    public function reviewWaterLevelReport(Request $request, int $id)
+    {
+        $data = $request->validate([
+            'verification_status' => ['required', Rule::in(['Disetujui', 'Ditolak'])],
+        ]);
+
+        $report = DB::table('water_level_reports')->where('id', $id)->first(['id', 'verification_status', 'measured_at']);
+        abort_unless($report && $report->verification_status === 'Menunggu', 404);
+
+        if ($data['verification_status'] === 'Disetujui' && Carbon::parse($report->measured_at)->lt(now()->subHours(24))) {
+            return redirect()->to(route('admin.manage').'#pantau-air-admin', 303)
+                ->withErrors(['water_level' => 'Pengukuran ini sudah lebih dari 24 jam. Minta pengguna mengirim pengukuran terbaru.']);
+        }
+
+        DB::table('water_level_reports')->where('id', $id)->update([
+            'verification_status' => $data['verification_status'],
+            'reviewed_by' => auth()->id(),
+            'reviewed_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $message = $data['verification_status'] === 'Disetujui'
+            ? 'Pengukuran air disetujui dan ditampilkan selama 24 jam sejak waktu pengukuran.'
+            : 'Pengukuran air ditolak dan tidak ditampilkan ke publik.';
+
+        return $this->back($message, 'pantau-air-admin');
     }
 
     private function back(string $message, string $anchor)

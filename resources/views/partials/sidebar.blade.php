@@ -12,6 +12,7 @@
     <nav class="nav" aria-label="Menu utama">
         <a class="{{ request()->routeIs('dashboard', 'guest.home') ? 'active' : '' }}" href="{{ auth()->check() ? route('dashboard') : route('guest.home') }}"><span aria-hidden="true">⌂</span> Dashboard</a>
         <a class="{{ request()->routeIs('peta.*') ? 'active' : '' }}" href="{{ route('peta.index') }}"><span aria-hidden="true">◎</span> Peta</a>
+        <a class="{{ request()->routeIs('water-level.*') ? 'active' : '' }}" href="{{ route('water-level.index') }}"><span aria-hidden="true">≈</span> Pantau Air</a>
         <a class="{{ request()->routeIs('bencana.*') ? 'active' : '' }}" href="{{ route('bencana.index') }}"><span aria-hidden="true">⚠</span> Bencana</a>
         <a class="{{ request()->routeIs('tips.*') ? 'active' : '' }}" href="{{ route('tips.index') }}"><span aria-hidden="true">♡</span> Tips &amp; darurat</a>
         <a class="{{ request()->routeIs('bantuan.index') ? 'active' : '' }}" href="{{ route('bantuan.index') }}"><span aria-hidden="true">◌</span> Bantuan</a>
