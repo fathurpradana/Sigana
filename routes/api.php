@@ -1,6 +1,5 @@
 <?php
 
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -13,6 +12,8 @@ Route::get('/health', function () {
     ]);
 });
 
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+Route::get('/user', function () {
+    return response()->json([
+        'message' => 'Autentikasi API mobile (Laravel Sanctum) belum diaktifkan. Lihat MOBILE_API_CONTRACT.md.',
+    ], 501);
+});

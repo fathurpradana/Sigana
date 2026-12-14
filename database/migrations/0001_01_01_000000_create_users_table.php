@@ -20,7 +20,7 @@ return new class extends Migration
     $table->rememberToken();
 
     $table->string('phone', 20)->nullable();
-    $table->string('role', 20)->default('users');
+    $table->string('role', 20)->default('user');
     $table->binary('profile_photo')->nullable();
     $table->string('profile_photo_mime', 50)->nullable();
     $table->string('city', 120)->nullable();

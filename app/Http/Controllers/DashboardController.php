@@ -6,6 +6,7 @@ use App\Support\DisasterCategoryScope;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
@@ -57,9 +58,53 @@ class DashboardController extends Controller
         }
 
         $notifications = (clone $notificationsQuery)->orderByDesc('created_at')->limit(5)->get();
-        $unreadNotifications = (clone $notificationsQuery)->where('is_read', false)->count();
 
-        if (! Auth::check()) {
+        if (! $notificationsEnabled) {
+            $unreadNotifications = 0;
+        } elseif (Auth::check()) {
+            $hasReadTable = Schema::hasTable('notification_reads');
+            $personalUnread = DB::table('notifications')
+                ->where('user_id', Auth::id())
+                ->where('is_read', false)
+                ->count();
+
+            if ($hasReadTable) {
+                $globalUnread = DB::table('notifications as n')
+                    ->whereNull('n.user_id')
+                    ->whereNotExists(function ($query) {
+                        $query->select(DB::raw(1))
+                            ->from('notification_reads as nr')
+                            ->whereColumn('nr.notification_id', 'n.id')
+                            ->where('nr.user_id', Auth::id());
+                    })
+                    ->count();
+
+                $globalIds = $notifications->whereNull('user_id')->pluck('id')->all();
+                $readGlobalIds = empty($globalIds)
+                    ? []
+                    : DB::table('notification_reads')
+                        ->where('user_id', Auth::id())
+                        ->whereIn('notification_id', $globalIds)
+                        ->pluck('notification_id')
+                        ->map(fn ($id) => (int) $id)
+                        ->all();
+            } else {
+                $readGlobalIds = array_map('intval', session('user_read_global_notifications', []));
+                $globalUnreadQuery = DB::table('notifications')->whereNull('user_id');
+                if (! empty($readGlobalIds)) {
+                    $globalUnreadQuery->whereNotIn('id', $readGlobalIds);
+                }
+                $globalUnread = $globalUnreadQuery->count();
+            }
+
+            $unreadNotifications = $personalUnread + $globalUnread;
+            $notifications->each(function ($notification) use ($readGlobalIds) {
+                $notification->is_read = $notification->user_id === null
+                    ? in_array((int) $notification->id, $readGlobalIds, true)
+                    : (bool) $notification->is_read;
+            });
+        } else {
+            $unreadNotifications = (clone $notificationsQuery)->where('is_read', false)->count();
             $guestReadIds = array_map('intval', session('guest_read_notifications', []));
             $guestReadUnreadCount = empty($guestReadIds)
                 ? 0

@@ -1828,3 +1828,109 @@ html[data-theme="dark"] .sigana-loader-caption { color: #a5b6bc; }
 html[data-theme="dark"] .sidebar .brand-icon {
     background: transparent !important;
 }
+
+/* Independent scrollbars: left sidebar and right page content scroll separately on desktop. */
+@media (min-width: 681px) {
+    html:has(.app > .sidebar),
+    body:has(.app > .sidebar) {
+        height: 100vh !important;
+        max-height: 100vh !important;
+        overflow: hidden !important;
+    }
+
+    .app:has(> .sidebar) {
+        height: 100vh !important;
+        max-height: 100vh !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .app > .sidebar {
+        position: relative !important;
+        top: auto !important;
+        height: 100vh !important;
+        max-height: 100vh !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: rgb(255 255 255 / 32%) transparent;
+    }
+
+    .app > .sidebar::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    .app > .sidebar::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .app > .sidebar::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: rgb(255 255 255 / 28%);
+    }
+
+    .app > .sidebar::-webkit-scrollbar-thumb:hover {
+        background: rgb(255 255 255 / 45%);
+    }
+
+    .app > :not(.sidebar) {
+        height: 100vh !important;
+        max-height: 100vh !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+    }
+}
+
+/* Admin manage page: keep left admin navigation scrollable independently of main content. */
+@media (min-width: 951px) {
+    .shell > .admin-nav {
+        max-height: calc(100vh - 108px) !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+    }
+}
+
+/* Harmonize all 4 dashboard stat cards (uniform top accent border and aligned typography). */
+.stats .stat-card {
+    display: flex !important;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 112px !important;
+    padding: 16px 18px !important;
+    border: 1px solid var(--sigana-line) !important;
+    border-top-width: 3px !important;
+    border-radius: 14px !important;
+}
+
+.stats .stat-card::before {
+    display: none !important;
+    content: none !important;
+}
+
+.stats .stat-card.red { border-top-color: #d95743 !important; }
+.stats .stat-card.orange { border-top-color: #d89138 !important; }
+.stats .stat-card.blue { border-top-color: #168b9a !important; }
+.stats .stat-card.green { border-top-color: #347d59 !important; }
+
+.stats .stat-card span {
+    margin: 0 !important;
+    line-height: 1.3;
+}
+
+.stats .stat-card strong {
+    display: flex !important;
+    align-items: center;
+    min-height: 32px;
+    margin: 6px 0 !important;
+    line-height: 1.15;
+}
+
+.stats .stat-card small {
+    margin: 0 !important;
+    line-height: 1.35;
+}

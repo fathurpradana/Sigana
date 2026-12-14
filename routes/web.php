@@ -18,15 +18,16 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', fn () => view('auth.login'))->name('login');
-    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
     Route::get('/register', fn () => view('auth.register'))->name('register');
-    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
 
     Route::get('/forgot-password', fn () => view('auth.forgot-password'))
         ->name('password.request');
 
     Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])
+        ->middleware('throttle:5,1')
         ->name('password.email');
 
     Route::get('/reset-password/{token}', [AuthController::class, 'showResetForm'])
@@ -71,7 +72,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/titik-evakuasi', [AdminController::class, 'storeEvacuationPoint'])->name('evacuation-points.store');
         Route::put('/titik-evakuasi/{id}', [AdminController::class, 'updateEvacuationPoint'])->whereNumber('id')->name('evacuation-points.update');
         Route::delete('/titik-evakuasi/{id}', [AdminController::class, 'destroyEvacuationPoint'])->whereNumber('id')->name('evacuation-points.destroy');
-        Route::put('/pantau-air/{id}/verifikasi', [AdminController::class, 'reviewWaterLevelReport'])->whereNumber('id')->name('water-level-reports.review');
+        Route::delete('/pantau-air/{id}', [AdminController::class, 'destroyWaterLevelReport'])->whereNumber('id')->name('water-level-reports.destroy');
     });
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/profil/edit', [ProfileController::class, 'edit'])->name('profil.edit');
@@ -86,9 +87,6 @@ Route::middleware('auth')->group(function () {
         ->name('family-safe-check.store');
     Route::delete('/cek-aman/tautan', [FamilySafeCheckController::class, 'revoke'])
         ->name('family-safe-check.revoke');
-    Route::post('/pantau-air', [WaterLevelReportController::class, 'store'])
-        ->middleware('throttle:5,1')
-        ->name('water-level.store');
 });
 
 Route::get('/cek-aman/status/{token}', [FamilySafeCheckController::class, 'shared'])
@@ -102,6 +100,9 @@ Route::get('/notifikasi/{id}/buka', [NotificationController::class, 'open'])->wh
 Route::get('/beranda', [DashboardController::class, 'index'])->name('guest.home');
 Route::get('/peta', [MapController::class, 'index'])->name('peta.index');
 Route::get('/pantau-air', [WaterLevelReportController::class, 'index'])->name('water-level.index');
+Route::post('/pantau-air', [WaterLevelReportController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('water-level.store');
 Route::get('/pantau-air/foto/{id}', [WaterLevelReportController::class, 'photo'])->whereNumber('id')->name('water-level.photo');
 
 Route::get('/bencana', [DisasterController::class, 'index'])->name('bencana.index');
@@ -131,6 +132,7 @@ Route::middleware('auth')->group(function () {
     })->name('bantuan.report.form');
 
     Route::post('/bantuan/laporan', [DisasterReportController::class, 'store'])
+        ->middleware('throttle:5,1')
         ->name('bantuan.report');
 });
 

@@ -2,24 +2,90 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Client\ConnectionException;
+use App\Services\GeminiVisionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
-use Throwable;
 use Illuminate\View\View;
+use Throwable;
 
 class WaterLevelReportController extends Controller
 {
+    public static function classifyLevel(float $cm): array
+    {
+        if ($cm >= 100) {
+            return [
+                'label' => 'Berbahaya',
+                'tone' => 'danger',
+                'icon' => '⛔',
+                'meter_percent' => 95,
+                'vehicle_access' => 'Lumpuh total — tidak dapat dilalui kendaraan biasa',
+                'impact' => 'Banjir sangat dalam (di atas pinggang/dada), berisiko tinggi menyeret arus dan merendam bangunan.',
+                'actions' => [
+                    'Segera evakuasi ke tempat yang lebih tinggi atau posko evakuasi resmi.',
+                    'Putuskan aliran listrik (MCB) dan amankan tabung gas sebelum meninggalkan rumah.',
+                    'Jangan memaksakan diri melintasi arus banjir.',
+                    'Segera hubungi layanan darurat 112 atau BPBD/SAR setempat jika terjebak.',
+                ],
+            ];
+        }
+
+        if ($cm >= 50) {
+            return [
+                'label' => 'Siaga',
+                'tone' => 'alert',
+                'icon' => '⚠',
+                'meter_percent' => min(85, max(58, (int) round(55 + (($cm - 50) / 50) * 30))),
+                'vehicle_access' => 'Tidak aman untuk motor dan sebagian besar mobil',
+                'impact' => 'Banjir setinggi lutut hingga pinggang, berisiko masuk ke rumah dan membawa arus.',
+                'actions' => [
+                    'Matikan aliran listrik pada area yang mulai terendam air.',
+                    'Siapkan tas siaga bencana dan pantau jalur evakuasi terdekat.',
+                    'Hindari berjalan di arus deras; prioritaskan keselamatan anak-anak dan lansia.',
+                    'Hubungi petugas atau 112 apabila air terus meningkat.',
+                ],
+            ];
+        }
+
+        if ($cm >= 20) {
+            return [
+                'label' => 'Waspada',
+                'tone' => 'warning',
+                'icon' => '▲',
+                'meter_percent' => min(52, max(28, (int) round(28 + (($cm - 20) / 30) * 24))),
+                'vehicle_access' => 'Berisiko bagi sepeda motor dan mobil rendah (potensi mogok)',
+                'impact' => 'Genangan setinggi betis hingga bawah lutut, mulai menghambat akses jalan warga.',
+                'actions' => [
+                    'Hindari menerjang genangan dengan motor atau mobil rendah.',
+                    'Pindahkan barang elektronik dan dokumen penting ke posisi lebih tinggi.',
+                    'Pantau terus kenaikan air dan informasi resmi BPBD setempat.',
+                ],
+            ];
+        }
+
+        return [
+            'label' => 'Tidak Berbahaya',
+            'tone' => 'safe',
+            'icon' => '✓',
+            'meter_percent' => max(8, min(22, (int) round(($cm / 20) * 22))),
+            'vehicle_access' => 'Masih dapat dilalui pejalan kaki dan kendaraan dengan hati-hati',
+            'impact' => 'Genangan dangkal setinggi mata kaki, belum membahayakan namun perlu diwaspadai jika hujan berlanjut.',
+            'actions' => [
+                'Tetap berhati-hati terhadap permukaan jalan licin dan saluran air yang tertutup.',
+                'Pantau curah hujan bila hujan deras masih berlangsung.',
+                'Jauhi kabel atau instalasi listrik di sekitar genangan.',
+            ],
+        ];
+    }
+
     public function index(): View
     {
         return $this->page();
     }
 
-    public function store(Request $request)
+    public function store(Request $request, GeminiVisionService $gemini)
     {
         $requiredColumns = ['photo_path', 'photo_mime_type', 'measurement_confidence', 'measurement_reference'];
         $canSaveReport = Schema::hasTable('water_level_reports') && collect($requiredColumns)->every(
@@ -29,7 +95,7 @@ class WaterLevelReportController extends Controller
         $data = $request->validate([
             'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ], [
-            'photo.required' => 'Pilih foto atau ambil foto patokan tinggi air terlebih dahulu.',
+            'photo.required' => 'Pilih atau ambil foto kondisi banjir terlebih dahulu.',
             'photo.image' => 'File yang dipilih harus berupa gambar.',
             'photo.mimes' => 'Gunakan foto JPG, PNG, atau WebP.',
             'photo.max' => 'Ukuran foto maksimal 5 MB.',
@@ -41,127 +107,108 @@ class WaterLevelReportController extends Controller
         }
 
         $previewData = 'data:'.$data['photo']->getMimeType().';base64,'.base64_encode($imageBytes);
-        $formData = [];
 
-        if (! config('services.gemini.key')) {
-            return $this->analysisFailure($request, 'Analisis foto belum dikonfigurasi. Periksa GEMINI_API_KEY, lalu coba lagi.', 503, $previewData, $formData);
+        if (! $gemini->isConfigured()) {
+            return $this->analysisFailure($request, 'Analisis foto belum dikonfigurasi. Periksa GEMINI_API_KEY, lalu coba lagi.', 503, $previewData);
         }
 
-        $model = config('services.gemini.model', 'gemini-3.8-flash');
         $prompt = <<<'PROMPT'
-Perkirakan tinggi genangan air dari foto untuk laporan banjir. Ini hanya perkiraan awal, bukan alat ukur resmi.
-HANYA berikan angka centimeter jika foto jelas menampilkan penggaris, papan ukur banjir, atau patokan vertikal lain yang memiliki skala/ukuran nyata dan garis permukaan air dapat dibandingkan secara langsung dengan patokan itu. Jangan menebak centimeter dari roda, pintu, orang, kendaraan, atau objek umum yang ukurannya tidak diketahui. Jangan menyimpulkan skala dari perspektif kamera.
-Jika tidak ada patokan berskala yang terbaca, foto terlalu buram, atau batas permukaan air tidak terlihat jelas, set can_measure=false dan estimated_cm=null. Jangan mengarang bacaan.
-Balas hanya JSON valid dengan bentuk tepat: {"can_measure":true,"reference_visible":true,"estimated_cm":35.0,"confidence":"Tinggi|Sedang|Rendah","reference_description":"nama patokan dan posisi garis air terhadap skala","summary":"perkiraan singkat dan keterbatasannya"}. Jika tidak dapat diukur, gunakan estimated_cm=null dan jelaskan sebabnya di summary. Nilai centimeter harus antara 0 dan 2000.
+Analisis foto banjir atau genangan air untuk mendeteksi perkiraan ketinggian air (dalam centimeter) dan risiko bencana di lokasi foto. Ini adalah estimasi visual awal untuk pemantauan cepat bencana.
+Gunakan patokan visual apa saja yang terlihat di foto untuk memperkirakan tinggi air:
+- Jika ada papan ukur banjir atau penggaris berskala, gunakan bacaan skalanya (confidence: "Tinggi").
+- Jika tidak ada papan ukur, perkirakan secara realistis menggunakan objek referensi di sekitar air, seperti tubuh orang dewasa (mata kaki ~10-15 cm, betis ~25-35 cm, lutut ~45-55 cm, paha ~65-75 cm, pinggang ~90-100 cm, dada ~120-135 cm), roda motor/mobil, pintu/tiang rumah, pagar, atau trotoar (confidence: "Sedang" jika referensi jelas, atau "Rendah" jika perkiraan kasar).
+HANYA set can_measure=false dan estimated_cm=null jika foto sama sekali tidak memperlihatkan genangan air/banjir atau terlalu gelap/buram hingga air tidak terlihat.
+Balas hanya JSON valid dengan bentuk tepat: {"can_measure":true,"estimated_cm":50.0,"confidence":"Tinggi|Sedang|Rendah","reference_description":"objek referensi yang dipakai (misal: setinggi lutut orang dewasa di foto)","water_condition":"kondisi air dan lingkungan terdampak secara singkat (maks 120 karakter)","risks":["maksimal 3 risiko bahaya nyata yang terlihat di foto"],"summary":"ringkasan singkat kondisi banjir di foto (maks 2 kalimat)"}. Nilai centimeter harus antara 1 dan 2000.
 PROMPT;
 
-        $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
-        $payload = [
-            'contents' => [[
-                'parts' => [
-                    ['text' => $prompt],
-                    ['inline_data' => [
-                        'mime_type' => $data['photo']->getMimeType(),
-                        'data' => base64_encode($imageBytes),
-                    ]],
-                ],
-            ]],
-            'generationConfig' => [
-                'responseMimeType' => 'application/json',
-                'temperature' => 0.1,
-                'maxOutputTokens' => 500,
-            ],
-        ];
+        $visionResult = $gemini->analyzeImageJson(
+            $prompt,
+            $imageBytes,
+            (string) $data['photo']->getMimeType(),
+            0.15,
+            650,
+            'SIGANA water level image analysis'
+        );
 
-        try {
-            $response = null;
-            $retryableStatuses = [500, 502, 503, 504];
-
-            for ($attempt = 1; $attempt <= 3; $attempt++) {
-                try {
-                    $response = Http::connectTimeout(10)
-                        ->timeout(45)
-                        ->withHeaders(['x-goog-api-key' => config('services.gemini.key')])
-                        ->post($url, $payload);
-                } catch (ConnectionException $exception) {
-                    if ($attempt === 3) {
-                        throw $exception;
-                    }
-                    usleep(500_000 * (2 ** ($attempt - 1)));
-
-                    continue;
-                }
-
-                if (! in_array($response->status(), $retryableStatuses, true) || $attempt === 3) {
-                    break;
-                }
-                usleep((600_000 * (2 ** ($attempt - 1))) + random_int(0, 250_000));
+        if (! $visionResult['ok']) {
+            if ($visionResult['reason'] === 'connection') {
+                return $this->analysisFailure($request, 'Layanan analisis tidak dapat dijangkau saat ini. Periksa koneksi internet lalu coba lagi.', 503, $previewData);
             }
 
-            if (! $response->successful()) {
-                $message = match ($response->status()) {
-                    503 => 'Layanan Gemini sedang penuh. Foto belum disimpan; tunggu sebentar lalu coba lagi.',
+            if ($visionResult['reason'] === 'http') {
+                $message = match ($visionResult['status']) {
+                    503 => 'Layanan Gemini sedang padat. Tunggu beberapa detik lalu coba lagi.',
                     429 => 'Batas permintaan Gemini tercapai. Tunggu sebentar lalu coba lagi.',
-                    default => 'Analisis foto belum berhasil. Foto belum disimpan; periksa koneksi lalu coba lagi.',
+                    default => 'Analisis foto belum berhasil. Periksa koneksi lalu coba lagi.',
                 };
-                Log::warning('SIGANA water level image analysis failed.', ['status' => $response->status()]);
 
-                return $this->analysisFailure($request, $message, $response->status() === 429 ? 429 : 503, $previewData, $formData);
+                return $this->analysisFailure($request, $message, $visionResult['status'] === 429 ? 429 : 503, $previewData);
             }
-        } catch (ConnectionException $exception) {
-            Log::warning('SIGANA water level analysis could not connect to the AI provider.');
 
-            return $this->analysisFailure($request, 'Layanan analisis tidak dapat dijangkau. Foto belum disimpan; periksa internet dan coba lagi.', 503, $previewData, $formData);
+            return $this->analysisFailure($request, 'Belum bisa memperkirakan tinggi air dari foto ini. Pastikan foto memperlihatkan kondisi genangan/banjir dengan jelas.', 422, $previewData);
         }
 
-        $text = data_get($response->json(), 'candidates.0.content.parts.0.text');
-        $analysis = is_string($text) ? json_decode($text, true) : null;
-        $estimate = is_array($analysis) ? ($analysis['estimated_cm'] ?? null) : null;
-        $canMeasure = is_array($analysis)
-            && ($analysis['can_measure'] ?? false) === true
-            && ($analysis['reference_visible'] ?? false) === true
+        $analysis = $visionResult['data'];
+        $estimate = $analysis['estimated_cm'] ?? null;
+        $canMeasure = ($analysis['can_measure'] ?? false) === true
             && is_numeric($estimate)
             && (float) $estimate > 0
             && (float) $estimate <= 2000;
 
         if (! $canMeasure) {
-            $summary = is_array($analysis) ? trim(strip_tags((string) ($analysis['summary'] ?? 'Patokan ukuran tidak terbaca.'))) : 'Hasil analisis tidak dapat dibaca.';
+            $summary = trim(strip_tags((string) ($analysis['summary'] ?? 'Genangan air tidak terlihat jelas pada foto.')));
 
-            return $this->analysisFailure($request, 'Belum bisa mengukur foto ini. '.$summary.' Sertakan penggaris atau papan ukur dengan skala yang terlihat jelas.', 422, $previewData, $formData);
+            return $this->analysisFailure($request, 'Belum bisa mendeteksi banjir dari foto ini. '.$summary, 422, $previewData);
         }
 
+        $waterLevelCm = round((float) $estimate, 2);
         $confidence = in_array($analysis['confidence'] ?? '', ['Tinggi', 'Sedang', 'Rendah'], true)
             ? $analysis['confidence']
-            : 'Rendah';
-        $reference = mb_substr(trim(strip_tags((string) ($analysis['reference_description'] ?? 'Patokan ukur terlihat'))), 0, 255);
-        $summary = mb_substr(trim(strip_tags((string) ($analysis['summary'] ?? 'Perkiraan dibaca dari patokan pada foto.'))), 0, 500);
+            : 'Sedang';
+        $reference = mb_substr(trim(strip_tags((string) ($analysis['reference_description'] ?? 'Objek sekitar genangan'))), 0, 255);
+        $waterCondition = mb_substr(trim(strip_tags((string) ($analysis['water_condition'] ?? 'Genangan air terlihat menutupi permukaan area sekitar.'))), 0, 240);
+        $summary = mb_substr(trim(strip_tags((string) ($analysis['summary'] ?? 'Perkiraan tinggi banjir dihitung dari objek visual di foto.'))), 0, 500);
+        $risks = collect(is_array($analysis['risks'] ?? null) ? $analysis['risks'] : [])
+            ->filter(fn ($item) => is_string($item) && trim($item) !== '')
+            ->map(fn ($item) => mb_substr(strip_tags(trim($item)), 0, 180))
+            ->take(3)
+            ->values()
+            ->all();
+
+        $levelCategory = self::classifyLevel($waterLevelCm);
 
         $saved = false;
         $saveFailed = false;
+        $reportId = null;
+        $measuredAt = now();
+
         if ($canSaveReport) {
             $photoPath = null;
             try {
                 $photoPath = $data['photo']->store('water-level-reports', 'local');
-                DB::table('water_level_reports')->insert([
+                $reportId = DB::table('water_level_reports')->insertGetId([
                     'user_id' => auth()->id(),
                     'disaster_id' => null,
                     'location_name' => null,
-                    'water_level_cm' => round((float) $estimate, 2),
+                    'water_level_cm' => $waterLevelCm,
                     'latitude' => null,
                     'longitude' => null,
-                    'notes' => null,
+                    'notes' => $waterCondition,
                     'photo_path' => $photoPath,
                     'photo_mime_type' => $data['photo']->getMimeType(),
                     'measurement_confidence' => $confidence,
                     'measurement_reference' => $reference,
-                    // Use the public status so a successful AI estimate is visible immediately.
-                    // reviewed_by and reviewed_at remain null: this is not an admin review.
+                    // Use 'Disetujui' to satisfy the DB check constraint while skipping manual verification.
                     'verification_status' => 'Disetujui',
-                    'measured_at' => now(),
-                    'created_at' => now(),
-                    'updated_at' => now(),
+                    'measured_at' => $measuredAt,
+                    'created_at' => $measuredAt,
+                    'updated_at' => $measuredAt,
                 ]);
                 $saved = true;
+
+                $ownIds = array_map('intval', $request->session()->get('own_water_level_report_ids', []));
+                $ownIds[] = (int) $reportId;
+                $request->session()->put('own_water_level_report_ids', array_slice(array_values(array_unique($ownIds)), -20));
             } catch (Throwable $exception) {
                 $saveFailed = true;
                 if ($photoPath) {
@@ -171,18 +218,25 @@ PROMPT;
             }
         }
 
+        $measuredAtLabel = $measuredAt->copy()->setTimezone('Asia/Jakarta')->locale('id')->translatedFormat('j M Y, H.i').' WIB';
+
         $waterEstimate = [
-            'water_level_cm' => round((float) $estimate, 2),
+            'id' => $reportId,
+            'water_level_cm' => $waterLevelCm,
             'confidence' => $confidence,
             'reference' => $reference,
+            'water_condition' => $waterCondition,
+            'risks' => $risks,
             'summary' => $summary,
-            'location_name' => null,
+            'measured_at_label' => $measuredAtLabel,
+            'level_category' => $levelCategory,
         ];
+
         $message = $saved
-            ? 'Hasil analisis langsung tampil dan sudah tercatat di database.'
+            ? 'Analisis selesai dan otomatis tersimpan ke riwayat admin.'
             : ($saveFailed
-                ? 'Hasil tampil langsung di sini, tetapi laporan gagal tersimpan. Periksa log Laravel untuk detailnya.'
-                : 'Hasil tampil langsung di sini, tetapi laporan belum tersimpan karena tabel/kolom Pantau Air belum siap.');
+                ? 'Analisis selesai, tetapi gagal menyimpan ke riwayat database.'
+                : 'Analisis selesai (tabel riwayat belum siap).');
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -198,7 +252,7 @@ PROMPT;
             ->with('water_estimate', $waterEstimate);
     }
 
-    private function analysisFailure(Request $request, string $message, int $status, string $previewData, array $formData)
+    private function analysisFailure(Request $request, string $message, int $status, string $previewData)
     {
         if ($request->expectsJson()) {
             return response()->json(['ok' => false, 'message' => $message], $status);
@@ -206,12 +260,11 @@ PROMPT;
 
         return $this->page([
             'previewData' => $previewData,
-            'formData' => $formData,
             'analysisError' => $message,
         ]);
     }
 
-    public function photo(int $id)
+    public function photo(Request $request, int $id)
     {
         abort_unless(Schema::hasTable('water_level_reports'), 404);
         abort_unless(
@@ -221,13 +274,14 @@ PROMPT;
         );
 
         $report = DB::table('water_level_reports')->where('id', $id)->first([
-            'user_id', 'photo_path', 'photo_mime_type', 'verification_status',
+            'user_id', 'photo_path', 'photo_mime_type',
         ]);
         abort_unless($report && $report->photo_path, 404);
 
-        $isOwner = auth()->check() && (int) auth()->id() === (int) $report->user_id;
         $isAdmin = auth()->check() && auth()->user()->role === 'admin';
-        abort_unless($report->verification_status === 'Disetujui' || $isOwner || $isAdmin, 404);
+        $isOwner = auth()->check() && $report->user_id !== null && (int) auth()->id() === (int) $report->user_id;
+        $isSessionOwner = in_array($id, array_map('intval', $request->session()->get('own_water_level_report_ids', [])), true);
+        abort_unless($isAdmin || $isOwner || $isSessionOwner, 404);
 
         $path = Storage::disk('local')->path($report->photo_path);
         abort_unless(is_file($path), 404);
@@ -247,48 +301,10 @@ PROMPT;
         $hasPhotoColumns = $hasTable && collect($requiredColumns)->every(
             fn (string $column): bool => Schema::hasColumn('water_level_reports', $column)
         );
-        $reports = collect();
-        $myReports = collect();
-
-        if ($hasTable) {
-            $reportColumns = [
-                'w.id', 'w.location_name', 'w.water_level_cm', 'w.latitude', 'w.longitude',
-                'w.notes', 'w.measured_at', 'd.title as disaster_title',
-            ];
-            if ($hasPhotoColumns) {
-                $reportColumns = array_merge($reportColumns, [
-                    'w.photo_path', 'w.measurement_confidence', 'w.measurement_reference',
-                ]);
-            }
-
-            $reports = DB::table('water_level_reports as w')
-                ->leftJoin('disasters as d', 'd.id', '=', 'w.disaster_id')
-                ->where('w.verification_status', 'Disetujui')
-                ->where('w.measured_at', '>=', now()->subHours(24))
-                ->orderByDesc('w.measured_at')
-                ->simplePaginate(10, $reportColumns, 'water_page')
-                ->withQueryString();
-
-            if (auth()->check()) {
-                $myReportColumns = ['id', 'location_name', 'water_level_cm', 'verification_status', 'measured_at'];
-                if ($hasPhotoColumns) {
-                    $myReportColumns[] = 'photo_path';
-                }
-
-                $myReports = DB::table('water_level_reports')
-                    ->where('user_id', auth()->id())
-                    ->orderByDesc('measured_at')
-                    ->limit(5)
-                    ->get($myReportColumns);
-            }
-        }
 
         return view('water-level.index', array_merge([
             'hasTable' => $hasTable,
             'hasPhotoColumns' => $hasPhotoColumns,
-            'reports' => $reports,
-            'myReports' => $myReports,
-            'formData' => [],
         ], $state));
     }
 }

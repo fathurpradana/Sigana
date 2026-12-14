@@ -69,15 +69,22 @@ class AdminController extends Controller
         $hasWaterLevelReports = Schema::hasTable('water_level_reports');
         $waterLevelReports = $hasWaterLevelReports
             ? DB::table('water_level_reports as w')
-                ->join('users as u', 'u.id', '=', 'w.user_id')
+                ->leftJoin('users as u', 'u.id', '=', 'w.user_id')
                 ->leftJoin('disasters as d', 'd.id', '=', 'w.disaster_id')
-                ->orderByRaw("CASE w.verification_status WHEN 'Menunggu' THEN 0 WHEN 'Disetujui' THEN 1 ELSE 2 END")
                 ->orderByDesc('w.measured_at')
+                ->orderByDesc('w.id')
                 ->simplePaginate(10, ['w.*', 'u.name as reporter_name', 'd.title as disaster_title'], 'water_reports_page')
                 ->withQueryString()
             : collect();
+        $waterLevelStats = $hasWaterLevelReports
+            ? [
+                'total' => DB::table('water_level_reports')->count(),
+                'last_24h' => DB::table('water_level_reports')->where('measured_at', '>=', now()->subHours(24))->count(),
+                'max_cm_24h' => DB::table('water_level_reports')->where('measured_at', '>=', now()->subHours(24))->max('water_level_cm'),
+            ]
+            : ['total' => 0, 'last_24h' => 0, 'max_cm_24h' => null];
 
-        return view('admin.manage', compact('stats', 'categories', 'disasters', 'tips', 'contacts', 'information', 'users', 'notifications', 'evacuationPoints', 'hasEvacuationPoints', 'evacuationDisasters', 'hasWaterLevelReports', 'waterLevelReports'));
+        return view('admin.manage', compact('stats', 'categories', 'disasters', 'tips', 'contacts', 'information', 'users', 'notifications', 'evacuationPoints', 'hasEvacuationPoints', 'evacuationDisasters', 'hasWaterLevelReports', 'waterLevelReports', 'waterLevelStats'));
     }
 
     public function storeDisaster(Request $request)
@@ -85,9 +92,26 @@ class AdminController extends Controller
         $data = $this->validateDisaster($request);
         $data['occurred_at'] = Carbon::parse($data['occurred_at'], 'Asia/Jakarta')->utc();
         $data['photo'] = $request->file('photo')->store('disasters', 'public');
+        $data['verification_status'] = 'Disetujui';
         $data['created_at'] = $data['updated_at'] = now();
         $data['approved_at'] = now();
-        DB::table('disasters')->insert($data);
+
+        $disasterId = DB::table('disasters')->insertGetId($data);
+        $categoryName = DB::table('disaster_categories')->where('id', $data['category_id'])->value('name') ?: 'Bencana';
+
+        $notification = [
+            'user_id' => null,
+            'title' => 'Laporan bencana baru',
+            'message' => $categoryName.' dilaporkan di '.$data['location'].'.',
+            'type' => 'Laporan',
+            'is_read' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+        if (Schema::hasColumn('notifications', 'disaster_id')) {
+            $notification['disaster_id'] = $disasterId;
+        }
+        DB::table('notifications')->insert($notification);
 
         return $this->back('Berita bencana berhasil ditambahkan.', 'bencana-admin');
     }
@@ -133,8 +157,8 @@ class AdminController extends Controller
             'occurred_at' => ['required', 'date'],
             'status' => ['required', Rule::in(['Dilaporkan', 'Dipantau', 'Aktif', 'Selesai'])],
             'description' => ['required', 'string', 'max:10000'],
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'latitude' => ['nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
             'photo' => [$photoRequired ? 'required' : 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ]);
 
@@ -183,7 +207,7 @@ class AdminController extends Controller
         DB::table('disasters')->where('id', $id)->update($updates);
 
         if ($data['verification_status'] === 'Disetujui' && $disaster->verification_status !== 'Disetujui') {
-            DB::table('notifications')->insert([
+            $notification = [
                 'user_id' => null,
                 'title' => 'Laporan bencana diverifikasi',
                 'message' => $disaster->category.' dilaporkan di '.$disaster->location.'.',
@@ -191,7 +215,11 @@ class AdminController extends Controller
                 'is_read' => false,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ];
+            if (Schema::hasColumn('notifications', 'disaster_id')) {
+                $notification['disaster_id'] = $disaster->id;
+            }
+            DB::table('notifications')->insert($notification);
         }
 
         $message = $data['verification_status'] === 'Disetujui'
@@ -431,6 +459,12 @@ class AdminController extends Controller
 
     public function storeEvacuationPoint(Request $request)
     {
+        abort_unless(
+            Schema::hasTable('evacuation_points') && Schema::hasColumn('evacuation_points', 'disaster_id'),
+            503,
+            'Tabel titik evakuasi belum siap.'
+        );
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:180'],
             'address' => ['required', 'string', 'max:255'],
@@ -464,6 +498,12 @@ class AdminController extends Controller
 
     public function updateEvacuationPoint(Request $request, int $id)
     {
+        abort_unless(
+            Schema::hasTable('evacuation_points') && Schema::hasColumn('evacuation_points', 'disaster_id'),
+            503,
+            'Tabel titik evakuasi belum siap.'
+        );
+
         abort_unless(DB::table('evacuation_points')->where('id', $id)->exists(), 404);
 
         $data = $request->validate([
@@ -499,32 +539,25 @@ class AdminController extends Controller
         return $this->back('Titik evakuasi dihapus dari rekomendasi.', 'evakuasi-admin');
     }
 
-    public function reviewWaterLevelReport(Request $request, int $id)
+    public function destroyWaterLevelReport(int $id)
     {
-        $data = $request->validate([
-            'verification_status' => ['required', Rule::in(['Disetujui', 'Ditolak'])],
-        ]);
+        abort_unless(Schema::hasTable('water_level_reports'), 404);
 
-        $report = DB::table('water_level_reports')->where('id', $id)->first(['id', 'verification_status', 'measured_at']);
-        abort_unless($report && $report->verification_status === 'Menunggu', 404);
-
-        if ($data['verification_status'] === 'Disetujui' && Carbon::parse($report->measured_at)->lt(now()->subHours(24))) {
-            return redirect()->to(route('admin.manage').'#pantau-air-admin', 303)
-                ->withErrors(['water_level' => 'Pengukuran ini sudah lebih dari 24 jam. Minta pengguna mengirim pengukuran terbaru.']);
+        $columns = ['id'];
+        if (Schema::hasColumn('water_level_reports', 'photo_path')) {
+            $columns[] = 'photo_path';
         }
 
-        DB::table('water_level_reports')->where('id', $id)->update([
-            'verification_status' => $data['verification_status'],
-            'reviewed_by' => auth()->id(),
-            'reviewed_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $report = DB::table('water_level_reports')->where('id', $id)->first($columns);
+        abort_unless($report, 404);
 
-        $message = $data['verification_status'] === 'Disetujui'
-            ? 'Pengukuran air disetujui dan ditampilkan selama 24 jam sejak waktu pengukuran.'
-            : 'Pengukuran air ditolak dan tidak ditampilkan ke publik.';
+        DB::table('water_level_reports')->where('id', $id)->delete();
 
-        return $this->back($message, 'pantau-air-admin');
+        if (! empty($report->photo_path)) {
+            Storage::disk('local')->delete($report->photo_path);
+        }
+
+        return $this->back('Data pengukuran air berhasil dihapus.', 'pantau-air-admin');
     }
 
     private function back(string $message, string $anchor)

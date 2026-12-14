@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\DisasterCategoryScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use App\Support\DisasterCategoryScope;
+use Illuminate\Support\Facades\Schema;
 
 class NotificationController extends Controller
 {
@@ -19,17 +20,20 @@ class NotificationController extends Controller
                 ->map(fn ($id) => (int) $id)
                 ->all();
 
-            $readIds = array_map('intval', $request->session()->get('guest_read_notifications', []));
-            $request->session()->put(
-                'guest_read_notifications',
-                array_slice(array_values(array_unique(array_merge($readIds, $unreadIds))), -500)
-            );
+            $this->rememberSessionReadIds($request, 'guest_read_notifications', $unreadIds);
         } else {
             DB::table('notifications')
-                ->where(function ($query) {
-                    $query->whereNull('user_id')->orWhere('user_id', Auth::id());
-                })
+                ->where('user_id', Auth::id())
+                ->where('is_read', false)
                 ->update(['is_read' => true, 'updated_at' => now()]);
+
+            $globalIds = DB::table('notifications')
+                ->whereNull('user_id')
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $this->markGlobalReadForUser($request, $globalIds);
         }
 
         return $request->expectsJson()
@@ -39,27 +43,10 @@ class NotificationController extends Controller
 
     public function markRead(Request $request, int $id)
     {
-        $notificationQuery = DB::table('notifications')->where('id', $id);
-        if (Auth::check()) {
-            $notificationQuery->where(function ($query) {
-                $query->whereNull('user_id')->orWhere('user_id', Auth::id());
-            });
-        } else {
-            $notificationQuery->whereNull('user_id');
-        }
-
-        $notification = $notificationQuery->first(['id']);
+        $notification = $this->findAccessibleNotification($id);
         abort_unless($notification, 404);
 
-        if (Auth::check()) {
-            DB::table('notifications')
-                ->where('id', $notification->id)
-                ->update(['is_read' => true, 'updated_at' => now()]);
-        } else {
-            $readIds = array_map('intval', $request->session()->get('guest_read_notifications', []));
-            $readIds[] = (int) $notification->id;
-            $request->session()->put('guest_read_notifications', array_slice(array_values(array_unique($readIds)), -500));
-        }
+        $this->markSingleNotificationRead($request, $notification);
 
         return $request->expectsJson()
             ? response()->json(['ok' => true])
@@ -68,30 +55,23 @@ class NotificationController extends Controller
 
     public function open(Request $request, int $id)
     {
-        $notificationQuery = DB::table('notifications')->where('id', $id);
-        if (Auth::check()) {
-            $notificationQuery->where(function ($query) {
-                $query->whereNull('user_id')->orWhere('user_id', Auth::id());
-            });
-        } else {
-            $notificationQuery->whereNull('user_id');
-        }
-
-        $notification = $notificationQuery->first();
+        $notification = $this->findAccessibleNotification($id);
         abort_if(! $notification, 404);
 
-        if (Auth::check()) {
-            DB::table('notifications')
-                ->where('id', $notification->id)
-                ->update(['is_read' => true, 'updated_at' => now()]);
-        } else {
-            $readIds = array_map('intval', $request->session()->get('guest_read_notifications', []));
-            $readIds[] = (int) $notification->id;
-            $request->session()->put('guest_read_notifications', array_slice(array_values(array_unique($readIds)), -500));
-        }
+        $this->markSingleNotificationRead($request, $notification);
 
         $disasterId = null;
-        if (preg_match('/^(.+?) dilaporkan di (.+)$/u', trim((string) $notification->message), $matches)) {
+
+        if (Schema::hasColumn('notifications', 'disaster_id') && ! empty($notification->disaster_id)) {
+            $directQuery = DB::table('disasters as d')
+                ->join('disaster_categories as c', 'c.id', '=', 'd.category_id')
+                ->where('d.id', (int) $notification->disaster_id)
+                ->where('d.verification_status', 'Disetujui');
+            DisasterCategoryScope::apply($directQuery, 'c.name');
+            $disasterId = $directQuery->value('d.id');
+        }
+
+        if (! $disasterId && preg_match('/^(.+?) dilaporkan di (.+)$/u', trim((string) $notification->message), $matches)) {
             $category = trim($matches[1]);
             $location = rtrim(trim($matches[2]), '.');
 
@@ -122,5 +102,75 @@ class NotificationController extends Controller
         return $disasterId
             ? redirect()->route('bencana.detail', $disasterId)
             : redirect()->route('bencana.index');
+    }
+
+    private function findAccessibleNotification(int $id): ?object
+    {
+        $query = DB::table('notifications')->where('id', $id);
+        if (Auth::check()) {
+            $query->where(function ($scope) {
+                $scope->whereNull('user_id')->orWhere('user_id', Auth::id());
+            });
+        } else {
+            $query->whereNull('user_id');
+        }
+
+        return $query->first();
+    }
+
+    private function markSingleNotificationRead(Request $request, object $notification): void
+    {
+        if (! Auth::check()) {
+            $this->rememberSessionReadIds($request, 'guest_read_notifications', [(int) $notification->id]);
+
+            return;
+        }
+
+        if ($notification->user_id !== null) {
+            DB::table('notifications')
+                ->where('id', $notification->id)
+                ->update(['is_read' => true, 'updated_at' => now()]);
+
+            return;
+        }
+
+        $this->markGlobalReadForUser($request, [(int) $notification->id]);
+    }
+
+    /**
+     * @param  array<int, int>  $notificationIds
+     */
+    private function markGlobalReadForUser(Request $request, array $notificationIds): void
+    {
+        if (empty($notificationIds)) {
+            return;
+        }
+
+        if (Schema::hasTable('notification_reads')) {
+            $now = now();
+            $rows = array_map(fn (int $notificationId) => [
+                'notification_id' => $notificationId,
+                'user_id' => Auth::id(),
+                'read_at' => $now,
+            ], $notificationIds);
+
+            DB::table('notification_reads')->insertOrIgnore($rows);
+
+            return;
+        }
+
+        $this->rememberSessionReadIds($request, 'user_read_global_notifications', $notificationIds);
+    }
+
+    /**
+     * @param  array<int, int>  $ids
+     */
+    private function rememberSessionReadIds(Request $request, string $sessionKey, array $ids): void
+    {
+        $readIds = array_map('intval', $request->session()->get($sessionKey, []));
+        $request->session()->put(
+            $sessionKey,
+            array_slice(array_values(array_unique(array_merge($readIds, $ids))), -500)
+        );
     }
 }
